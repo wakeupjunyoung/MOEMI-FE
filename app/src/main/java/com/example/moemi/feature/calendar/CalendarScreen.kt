@@ -97,6 +97,8 @@ fun CalendarScreen(region: Region, onRegionChange: (Region) -> Unit, modifier: M
     var refreshing by remember { mutableStateOf(false) }
     // 새로고침을 누를 때마다 올려서 서버 캐시를 건너뛰고 다시 조회한다.
     var refreshCount by remember { mutableIntStateOf(0) }
+    // 이미 처리한 새로고침. 지역만 바꿨을 때까지 캐시를 건너뛰지 않게 한다.
+    var refreshed by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         try {
@@ -111,8 +113,10 @@ fun CalendarScreen(region: Region, onRegionChange: (Region) -> Unit, modifier: M
     LaunchedEffect(region, refreshCount) {
         if (calendar?.region?.code != region.code) calendar = null
         refreshing = true
+        val forced = refreshCount != refreshed
+        refreshed = refreshCount
         try {
-            calendar = LifeIndexRepository.load(region, refresh = refreshCount > 0)
+            calendar = LifeIndexRepository.load(region, refresh = forced)
             error = null
         } catch (e: CancellationException) {
             throw e
