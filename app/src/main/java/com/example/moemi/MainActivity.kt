@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,10 +42,12 @@ import com.example.moemi.feature.hazard.HazardMapScreen
 import com.example.moemi.feature.reminder.UpcomingRemindersScreen
 import com.example.moemi.feature.schedule.NewScheduleScreen
 import com.example.moemi.feature.schedule.ReminderSettingsScreen
+import com.example.moemi.feature.schedule.ScheduleDetailScreen
 import com.example.moemi.feature.schedule.ScheduleState
 import com.example.moemi.feature.schedule.TimelineScreen
 import com.example.moemi.reminder.ReminderNotifications
 import com.example.moemi.reminder.ReminderSync
+import com.example.moemi.reminder.ReminderTarget
 import com.example.moemi.ui.components.AppTab
 import com.example.moemi.ui.components.AppTabBar
 import com.example.moemi.ui.theme.Background
@@ -68,7 +71,9 @@ class MainActivity : ComponentActivity() {
         )
         ReminderNotifications.ensureChannel(this)
         ReminderSync.load(this)
-        openRequest = openRequestOf(intent)
+        // 화면 회전이나 '최근 앱'으로 다시 열릴 때는 예전 알림의 인텐트가 남아 있어도 따라가지 않는다.
+        val fromHistory = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory) openRequest = openRequestOf(intent)
         setContent {
             MoemiTheme {
                 MoemiApp(openRequest)
@@ -92,6 +97,7 @@ class MainActivity : ComponentActivity() {
         return OpenRequest(
             target = target,
             scheduleId = intent.getLongExtra(EXTRA_SCHEDULE_ID, -1L).takeIf { it > 0 },
+            date = intent.getStringExtra(EXTRA_DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             checklistId = intent.getLongExtra(EXTRA_CHECKLIST_ID, -1L).takeIf { it > 0 },
         )
     }
@@ -99,12 +105,13 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_REMINDER_TARGET = "open_reminder_target"
         const val EXTRA_SCHEDULE_ID = "open_schedule_id"
+        const val EXTRA_DATE = "open_schedule_date"
         const val EXTRA_CHECKLIST_ID = "open_checklist_id"
     }
 }
 
-/** 알림을 눌러 열 화면. 일정 상세 화면이 생기면 scheduleId 로 바로 연다. */
-class OpenRequest(val target: String, val scheduleId: Long?, val checklistId: Long?)
+/** 알림을 눌러 열 화면. date 는 반복 일정에서 알림이 울린 날짜다. */
+class OpenRequest(val target: String, val scheduleId: Long?, val date: LocalDate?, val checklistId: Long?)
 
 @Composable
 fun MoemiApp(openRequest: OpenRequest? = null) {
@@ -113,16 +120,10 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
     var region by rememberSaveable { mutableStateOf(LifeIndexRepository.DEFAULT_REGION) }
     val scope = rememberCoroutineScope()
 
-    // 일정 탭 안에서 열려 있는 화면 (타임라인 → 새 일정 → 알림 설정, 일정 → 준비물)
+    // 일정 탭 안에서 열려 있는 화면 (타임라인 → 새 일정 → 알림 설정, 타임라인 → 일정 상세 → 수정/준비물)
     var scheduleRoute by rememberSaveable { mutableStateOf(ScheduleRoute.TIMELINE) }
-
-    // 알림에서 들어오면 일정 탭의 준비물 체크리스트로 이동한다.
-    LaunchedEffect(openRequest) {
-        if (openRequest != null) {
-            tab = AppTab.SCHEDULE
-            scheduleRoute = ScheduleRoute.CHECKLIST
-        }
-    }
+    // 일정 상세에서 보고 있는 일정. 없으면 0
+    var detailId by rememberSaveable { mutableLongStateOf(0L) }
 
     // 처음 실행할 때 알림 권한을 묻는다 (Android 13 이상). 거절해도 앱 안의 예정 알림은 볼 수 있다.
     val context = LocalContext.current
@@ -135,15 +136,61 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
         }
     }
 
-    // 체크리스트는 탭을 옮겨 다녀도 유지되도록 여기서 들고 있는다.
-    val checklist = remember { ChecklistState(ChecklistState.sampleSchedules, scope) }
-    LaunchedEffect(region) { checklist.load(LocalDate.now(), region.code) }
-    val schedule = remember { ScheduleState(LocalDate.now()) }
+    // 상태는 탭을 옮겨 다녀도 유지되도록 여기서 들고 있는다.
+    val checklist = remember { ChecklistState(emptyList(), scope) }
+    LaunchedEffect(region) { checklist.reload() }
+    // 화면을 돌려도 보던 날짜에 머물도록 날짜만 따로 저장한다.
+    var scheduleDate by rememberSaveable { mutableStateOf(LocalDate.now()) }
+    val schedule = remember { ScheduleState(scheduleDate, context.applicationContext, scope) }
+    LaunchedEffect(Unit) { schedule.load() }
+    LaunchedEffect(schedule.selectedDate) { scheduleDate = schedule.selectedDate }
     val bus = remember { BusState(scope) }
     BackHandler(enabled = tab == AppTab.BUS && bus.pages.size > 1) { bus.back() }
 
+    /** 그 날짜의 일정들로 준비물 체크리스트를 열고 [focusId] 일정을 먼저 보여 준다. */
+    fun openChecklist(date: LocalDate, focusId: Long?) {
+        scheduleRoute = ScheduleRoute.CHECKLIST
+        checklist.open(date, focusId, region.code)
+    }
+
+    // 화면을 돌리면 체크리스트 상태가 비어 있으니 보던 날짜로 다시 연다.
+    LaunchedEffect(Unit) {
+        if (scheduleRoute == ScheduleRoute.CHECKLIST) openChecklist(schedule.selectedDate, detailId.takeIf { it > 0 })
+    }
+
+    fun closeChecklist() {
+        scheduleRoute = if (detailId > 0) ScheduleRoute.DETAIL else ScheduleRoute.TIMELINE
+        schedule.refreshAfterChecklist()
+    }
+
+    // 알림을 누르고 들어오면 그 일정 상세나 준비물 체크리스트를 연다.
+    LaunchedEffect(openRequest) {
+        val request = openRequest ?: return@LaunchedEffect
+        val id = request.scheduleId ?: return@LaunchedEffect
+        tab = AppTab.SCHEDULE
+        detailId = id
+        // 앱을 업데이트하기 전에 예약된 알림에는 날짜가 없다.
+        val date = request.date
+            ?: runCatching { LocalDate.parse(MoemiApi.service.schedule(id).date) }.getOrDefault(LocalDate.now())
+        schedule.select(date)
+        if (request.target == ReminderTarget.CHECKLIST.name) {
+            openChecklist(date, id)
+        } else {
+            scheduleRoute = ScheduleRoute.DETAIL
+        }
+    }
+
     BackHandler(enabled = tab == AppTab.SCHEDULE && scheduleRoute != ScheduleRoute.TIMELINE) {
-        scheduleRoute = if (scheduleRoute == ScheduleRoute.REMINDER) ScheduleRoute.NEW else ScheduleRoute.TIMELINE
+        if (scheduleRoute == ScheduleRoute.CHECKLIST) {
+            closeChecklist()
+            return@BackHandler
+        }
+        scheduleRoute = when (scheduleRoute) {
+            ScheduleRoute.REMINDER -> ScheduleRoute.NEW
+            ScheduleRoute.NEW -> if (schedule.draft?.id != null) ScheduleRoute.DETAIL else ScheduleRoute.TIMELINE
+            else -> ScheduleRoute.TIMELINE
+        }
+        if (scheduleRoute != ScheduleRoute.REMINDER && scheduleRoute != ScheduleRoute.NEW) schedule.draft = null
     }
 
     Scaffold(
@@ -157,16 +204,43 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
                 AppTab.SCHEDULE -> when (scheduleRoute) {
                     ScheduleRoute.TIMELINE -> TimelineScreen(
                         schedule,
-                        onAdd = { scheduleRoute = ScheduleRoute.NEW },
-                        onOpenSchedule = { scheduleRoute = ScheduleRoute.CHECKLIST },
+                        onAdd = {
+                            schedule.draft = null
+                            detailId = 0L
+                            scheduleRoute = ScheduleRoute.NEW
+                        },
+                        onOpenSchedule = {
+                            detailId = it.id
+                            scheduleRoute = ScheduleRoute.DETAIL
+                        },
                     )
-                    ScheduleRoute.NEW -> NewScheduleScreen(
-                        schedule,
-                        onBack = { scheduleRoute = ScheduleRoute.TIMELINE },
-                        onOpenReminder = { scheduleRoute = ScheduleRoute.REMINDER },
-                    )
+                    ScheduleRoute.NEW -> {
+                        val editingId = schedule.draft?.id
+                        NewScheduleScreen(
+                            schedule,
+                            onBack = {
+                                schedule.draft = null
+                                scheduleRoute = if (editingId != null) ScheduleRoute.DETAIL else ScheduleRoute.TIMELINE
+                            },
+                            onOpenReminder = { scheduleRoute = ScheduleRoute.REMINDER },
+                            onSaved = { scheduleRoute = if (editingId != null) ScheduleRoute.DETAIL else ScheduleRoute.TIMELINE },
+                        )
+                    }
                     ScheduleRoute.REMINDER -> ReminderSettingsScreen(schedule, onBack = { scheduleRoute = ScheduleRoute.NEW })
-                    ScheduleRoute.CHECKLIST -> ChecklistScreen(checklist, onBack = { scheduleRoute = ScheduleRoute.TIMELINE })
+                    ScheduleRoute.DETAIL -> ScheduleDetailScreen(
+                        schedule,
+                        scheduleId = detailId,
+                        onBack = {
+                            detailId = 0L
+                            scheduleRoute = ScheduleRoute.TIMELINE
+                        },
+                        onEdit = { scheduleRoute = ScheduleRoute.NEW },
+                        onOpenChecklist = { openChecklist(schedule.detailDate, detailId) },
+                    )
+                    ScheduleRoute.CHECKLIST -> ChecklistScreen(
+                        checklist,
+                        onBack = ::closeChecklist,
+                    )
                 }
                 AppTab.MAP -> HazardMapScreen()
                 // 홈 화면이 정해지기 전까지 기능 6의 예정 알림 목록을 둔다.
@@ -177,7 +251,7 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
     }
 }
 
-private enum class ScheduleRoute { TIMELINE, NEW, REMINDER, CHECKLIST }
+private enum class ScheduleRoute { TIMELINE, NEW, REMINDER, DETAIL, CHECKLIST }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable

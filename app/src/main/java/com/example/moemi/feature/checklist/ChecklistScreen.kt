@@ -80,7 +80,9 @@ private data class NameDialog(val title: String, val initial: String, val onConf
 /** 기능 2 — 외출 전 준비물 체크리스트 */
 @Composable
 fun ChecklistScreen(state: ChecklistState, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    var scope by rememberSaveable { mutableStateOf(state.schedules.first().id) }
+    var scope by rememberSaveable(state.focusScheduleId, state.schedules) {
+        mutableStateOf(state.focusScheduleId ?: state.schedules.firstOrNull()?.id ?: ALL)
+    }
     var editing by rememberSaveable { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<NameDialog?>(null) }
 
