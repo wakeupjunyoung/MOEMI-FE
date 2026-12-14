@@ -14,6 +14,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 import java.io.IOException
@@ -72,6 +73,48 @@ interface MoemiService {
         @Query("radius") radius: Int,
         @Query("type") types: List<String>? = null,
     ): HazardSearchResponse
+
+    // ── 기능 4: 버스 (cityCode 를 생략하면 서버의 기본 도시) ──
+
+    @GET("api/transit/stops")
+    suspend fun searchStops(@Query("keyword") keyword: String): StopSearchResponse
+
+    @GET("api/transit/routes")
+    suspend fun searchRoutes(@Query("keyword") keyword: String): RouteSearchResponse
+
+    /** routeId 를 주면 그 노선의 도착 정보만 */
+    @GET("api/transit/stops/{nodeId}/arrivals")
+    suspend fun arrivals(
+        @Path("nodeId") nodeId: String,
+        @Query("cityCode") cityCode: String? = null,
+        @Query("routeId") routeId: String? = null,
+    ): ArrivalLookupResponse
+
+    @GET("api/transit/stops/{nodeId}/routes")
+    suspend fun routesOfStop(@Path("nodeId") nodeId: String, @Query("cityCode") cityCode: String? = null): RouteSearchResponse
+
+    @GET("api/transit/routes/{routeId}")
+    suspend fun routeDetail(@Path("routeId") routeId: String, @Query("cityCode") cityCode: String? = null): RouteDetailResponse
+
+    @GET("api/transit/routes/{routeId}/locations")
+    suspend fun busLocations(@Path("routeId") routeId: String, @Query("cityCode") cityCode: String? = null): BusLocationsResponse
+
+    /** 즐겨찾기와 실시간 정보. 화면이 보이는 동안 30초 정도마다 부른다. */
+    @GET("api/transit/favorites/realtime")
+    suspend fun favoritesRealtime(): List<FavoriteRealtimeResponse>
+
+    @POST("api/transit/favorites")
+    suspend fun addFavorite(@Body request: AddFavoriteRequest): FavoriteResponse
+
+    @PATCH("api/transit/favorites/{favoriteId}")
+    suspend fun updateFavorite(@Path("favoriteId") favoriteId: Long, @Body request: UpdateFavoriteRequest): FavoriteResponse
+
+    @DELETE("api/transit/favorites/{favoriteId}")
+    suspend fun removeFavorite(@Path("favoriteId") favoriteId: Long)
+
+    /** 기기의 즐겨찾기 전체를 새 순서대로 보낸다. */
+    @PUT("api/transit/favorites/order")
+    suspend fun reorderFavorites(@Body request: ReorderFavoritesRequest): List<FavoriteResponse>
 }
 
 object MoemiApi {

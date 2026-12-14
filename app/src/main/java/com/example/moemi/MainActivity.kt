@@ -33,6 +33,7 @@ import androidx.lifecycle.lifecycleScope
 import com.example.moemi.data.LifeIndexRepository
 import com.example.moemi.data.remote.MoemiApi
 import com.example.moemi.feature.bus.BusScreen
+import com.example.moemi.feature.bus.BusState
 import com.example.moemi.feature.calendar.CalendarScreen
 import com.example.moemi.feature.checklist.ChecklistScreen
 import com.example.moemi.feature.checklist.ChecklistState
@@ -138,6 +139,8 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
     val checklist = remember { ChecklistState(ChecklistState.sampleSchedules, scope) }
     LaunchedEffect(region) { checklist.load(LocalDate.now(), region.code) }
     val schedule = remember { ScheduleState(LocalDate.now()) }
+    val bus = remember { BusState(scope) }
+    BackHandler(enabled = tab == AppTab.BUS && bus.pages.size > 1) { bus.back() }
 
     BackHandler(enabled = tab == AppTab.SCHEDULE && scheduleRoute != ScheduleRoute.TIMELINE) {
         scheduleRoute = if (scheduleRoute == ScheduleRoute.REMINDER) ScheduleRoute.NEW else ScheduleRoute.TIMELINE
@@ -168,7 +171,7 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
                 AppTab.MAP -> HazardMapScreen()
                 // 홈 화면이 정해지기 전까지 기능 6의 예정 알림 목록을 둔다.
                 AppTab.HOME -> UpcomingRemindersScreen()
-                AppTab.BUS -> BusScreen()
+                AppTab.BUS -> BusScreen(bus)
             }
         }
     }
