@@ -140,6 +140,8 @@ fun ClickableIcon(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 24.dp,
+    /** 화면 읽기 기능이 읽어 줄 버튼 이름 */
+    contentDescription: String? = null,
 ) {
     Box(
         modifier = modifier
@@ -148,7 +150,7 @@ fun ClickableIcon(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size))
     }
 }
 

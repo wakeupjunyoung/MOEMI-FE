@@ -118,7 +118,7 @@ fun NewScheduleScreen(
             Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack)
+            ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack, contentDescription = "뒤로")
             Text(if (editing) "일정 수정" else "새 일정", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Spacer(Modifier.weight(1f))
             Text(

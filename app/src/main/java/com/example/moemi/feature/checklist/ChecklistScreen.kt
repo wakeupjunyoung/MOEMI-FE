@@ -115,7 +115,7 @@ fun ChecklistScreen(state: ChecklistState, onBack: () -> Unit, modifier: Modifie
             Modifier.fillMaxWidth().padding(start = 10.dp, end = 20.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack)
+            ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack, contentDescription = "뒤로")
             Text("외출 준비물", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text(
@@ -306,7 +306,7 @@ private fun ChecklistRow(
         row.tag?.let { StatusBadge(it, EndedBg, TextSecondary) }
         row.reason?.let { StatusBadge(it, CautionBg, CautionFg) }
         if (editing) {
-            ClickableIcon(AppIcons.Close, TextTertiary, onClick = { onDelete(row) }, size = 20.dp)
+            ClickableIcon(AppIcons.Close, TextTertiary, onClick = { onDelete(row) }, size = 20.dp, contentDescription = "${row.name} 삭제")
         }
     }
 }

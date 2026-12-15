@@ -154,7 +154,7 @@ fun BusPageHeader(title: @Composable () -> Unit, onBack: () -> Unit, trailing: @
         Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp, top = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack)
+        ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack, contentDescription = "뒤로")
         Box(Modifier.weight(1f)) { title() }
         trailing()
     }

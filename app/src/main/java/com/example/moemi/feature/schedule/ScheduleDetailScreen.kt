@@ -83,7 +83,7 @@ fun ScheduleDetailScreen(
             Modifier.fillMaxWidth().padding(start = 6.dp, end = 20.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack)
+            ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack, contentDescription = "뒤로")
             Text("일정", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
         }
 

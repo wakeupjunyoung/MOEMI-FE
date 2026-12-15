@@ -202,14 +202,14 @@ fun CalendarScreen(region: Region, onRegionChange: (Region) -> Unit, modifier: M
         ) {
             Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(2.dp))
-            ClickableIcon(AppIcons.Back, TextSecondary, size = 18.dp, onClick = {
+            ClickableIcon(AppIcons.Back, TextSecondary, size = 18.dp, contentDescription = "이전", onClick = {
                 selected = when (view) {
                     CalendarView.MONTH -> selected.minusMonths(1)
                     CalendarView.WEEK -> selected.minusWeeks(1)
                     CalendarView.DAY -> selected.minusDays(1)
                 }
             })
-            ClickableIcon(AppIcons.Forward, TextSecondary, size = 18.dp, onClick = {
+            ClickableIcon(AppIcons.Forward, TextSecondary, size = 18.dp, contentDescription = "다음", onClick = {
                 selected = when (view) {
                     CalendarView.MONTH -> selected.plusMonths(1)
                     CalendarView.WEEK -> selected.plusWeeks(1)

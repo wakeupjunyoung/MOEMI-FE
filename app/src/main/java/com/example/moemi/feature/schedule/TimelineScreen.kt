@@ -97,8 +97,8 @@ fun TimelineScreen(
             Text("일정", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Spacer(Modifier.width(10.dp))
             Text("${date.year}년 ${date.monthValue}월", fontSize = 14.sp, color = TextSecondary)
-            ClickableIcon(AppIcons.Back, TextSecondary, size = 18.dp, onClick = { state.select(date.minusWeeks(1)) })
-            ClickableIcon(AppIcons.Forward, TextSecondary, size = 18.dp, onClick = { state.select(date.plusWeeks(1)) })
+            ClickableIcon(AppIcons.Back, TextSecondary, size = 18.dp, contentDescription = "이전 주", onClick = { state.select(date.minusWeeks(1)) })
+            ClickableIcon(AppIcons.Forward, TextSecondary, size = 18.dp, contentDescription = "다음 주", onClick = { state.select(date.plusWeeks(1)) })
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(36.dp).clip(CircleShape).background(Primary).clickable(onClick = onAdd),

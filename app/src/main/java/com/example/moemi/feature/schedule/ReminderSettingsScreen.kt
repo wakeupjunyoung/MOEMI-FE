@@ -110,7 +110,7 @@ fun ReminderSettingsScreen(state: ScheduleState, onBack: () -> Unit, modifier: M
     ) {
         // 헤더
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack)
+            ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack, contentDescription = "뒤로")
             Text("알림 설정", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
         }
 
