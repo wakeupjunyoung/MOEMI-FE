@@ -50,6 +50,7 @@ import com.example.moemi.reminder.ReminderSync
 import com.example.moemi.reminder.ReminderTarget
 import com.example.moemi.ui.components.AppTab
 import com.example.moemi.ui.components.AppTabBar
+import com.example.moemi.ui.components.rememberToday
 import com.example.moemi.ui.theme.Background
 import com.example.moemi.ui.theme.MoemiTheme
 import kotlinx.coroutines.launch
@@ -144,6 +145,15 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
     val schedule = remember { ScheduleState(scheduleDate, context.applicationContext, scope) }
     LaunchedEffect(Unit) { schedule.load() }
     LaunchedEffect(schedule.selectedDate) { scheduleDate = schedule.selectedDate }
+    // 앱을 켜 둔 채 날짜가 바뀌면, 오늘을 보던 일정 탭은 새 오늘로 옮기고 나머지는 다시 불러온다.
+    val today = rememberToday()
+    var scheduleToday by rememberSaveable { mutableStateOf(today) }
+    LaunchedEffect(today) {
+        if (today != scheduleToday) {
+            if (schedule.selectedDate == scheduleToday) schedule.select(today) else schedule.load()
+            scheduleToday = today
+        }
+    }
     val bus = remember { BusState(scope) }
     BackHandler(enabled = tab == AppTab.BUS && bus.pages.size > 1) { bus.back() }
 

@@ -57,6 +57,7 @@ import com.example.moemi.ui.components.ClickableIcon
 import com.example.moemi.ui.components.HorizontalLine
 import com.example.moemi.ui.components.LevelBadge
 import com.example.moemi.ui.components.StatusBadge
+import com.example.moemi.ui.components.rememberToday
 import com.example.moemi.ui.theme.Background
 import com.example.moemi.ui.theme.Border
 import com.example.moemi.ui.theme.CautionFg
@@ -88,8 +89,16 @@ private fun LocalDateTime.shortText(today: LocalDate) =
 /** 기능 1 — 생활수치 캘린더 */
 @Composable
 fun CalendarScreen(region: Region, onRegionChange: (Region) -> Unit, modifier: Modifier = Modifier) {
-    val today = remember { LocalDate.now() }
+    val today = rememberToday()
     var selected by rememberSaveable { mutableStateOf(today) }
+    // 화면이 기준으로 삼은 날. 날짜가 바뀌면 '오늘'을 보던 사용자는 새 오늘로 옮긴다.
+    var shownToday by rememberSaveable { mutableStateOf(today) }
+    LaunchedEffect(today) {
+        if (today != shownToday) {
+            if (selected == shownToday) selected = today
+            shownToday = today
+        }
+    }
     var view by rememberSaveable { mutableStateOf(CalendarView.MONTH) }
     var regions by remember { mutableStateOf(listOf(region)) }
     var calendar by remember { mutableStateOf<LifeIndexCalendar?>(null) }
@@ -110,7 +119,8 @@ fun CalendarScreen(region: Region, onRegionChange: (Region) -> Unit, modifier: M
         }
     }
 
-    LaunchedEffect(region, refreshCount) {
+    // 날짜가 바뀌면 조회 범위(오늘부터 며칠)도 바뀌니 다시 받는다.
+    LaunchedEffect(region, refreshCount, today) {
         if (calendar?.region?.code != region.code) calendar = null
         refreshing = true
         val forced = refreshCount != refreshed
