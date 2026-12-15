@@ -5,6 +5,8 @@ import com.example.moemi.data.remote.DeviceId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -23,6 +25,9 @@ object ReminderSync {
         val error: String? = null,
     )
 
+    // 앱을 열 때와 저장 직후의 동기화가 겹쳐도, 먼저 보낸 옛 응답이 나중에 예약을 덮어쓰지 않게 한다.
+    private val mutex = Mutex()
+
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
@@ -34,7 +39,7 @@ object ReminderSync {
         )
     }
 
-    suspend fun sync(context: Context) {
+    suspend fun sync(context: Context) = mutex.withLock {
         val appContext = context.applicationContext
         _state.value = _state.value.copy(syncing = true)
         try {

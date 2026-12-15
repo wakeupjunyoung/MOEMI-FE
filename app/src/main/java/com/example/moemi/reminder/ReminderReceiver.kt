@@ -16,6 +16,7 @@ class ReminderReceiver : BroadcastReceiver() {
             body = intent.getStringExtra(EXTRA_BODY).orEmpty(),
             target = intent.getStringExtra(EXTRA_TARGET) ?: ReminderTarget.SCHEDULE.name,
             scheduleId = intent.getLongExtra(EXTRA_SCHEDULE_ID, -1L),
+            date = intent.getStringExtra(EXTRA_DATE),
             checklistId = intent.getLongExtra(EXTRA_CHECKLIST_ID, -1L),
         )
         // 울린 알림은 더 이상 취소할 필요가 없다.
@@ -28,6 +29,7 @@ class ReminderReceiver : BroadcastReceiver() {
         const val EXTRA_BODY = "reminder_body"
         const val EXTRA_TARGET = "reminder_target"
         const val EXTRA_SCHEDULE_ID = "reminder_schedule_id"
+        const val EXTRA_DATE = "reminder_date"
         const val EXTRA_CHECKLIST_ID = "reminder_checklist_id"
     }
 }

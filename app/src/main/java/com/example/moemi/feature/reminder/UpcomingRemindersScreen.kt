@@ -115,7 +115,7 @@ fun UpcomingRemindersScreen() {
                 color = TextTertiary
             )
             if (BuildConfig.DEBUG) {
-                // 일정 화면이 생기기 전까지 Postman 으로 같은 X-Device-Id 의 일정을 만들어 시험한다.
+                // Swagger·Postman 으로 같은 X-Device-Id 의 데이터를 확인할 때 쓴다.
                 Text("X-Device-Id: ${DeviceId.get(context)}", fontSize = 11.sp, color = TextTertiary)
             }
         }

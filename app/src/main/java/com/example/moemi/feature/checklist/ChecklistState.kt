@@ -36,8 +36,16 @@ data class CheckItem(
  * 기능 2 체크리스트의 상태. 일정마다 서버 체크리스트(/api/checklists) 하나를 열어 두고,
  * 바꿀 때마다 서버가 돌려준 체크리스트 전체로 다시 그린다. 추천·삭제한 추천 항목 기억은 서버가 맡는다.
  */
-class ChecklistState(val schedules: List<Schedule>, private val scope: CoroutineScope) {
+class ChecklistState(initialSchedules: List<Schedule>, private val scope: CoroutineScope) {
     private val api get() = MoemiApi.service
+
+    /** 체크리스트를 보여 줄 날짜의 일정들 (기능 5 일정) */
+    var schedules by mutableStateOf(initialSchedules)
+        private set
+
+    /** 처음 펼쳐 둘 일정. null 이면 첫 일정 */
+    var focusScheduleId by mutableStateOf<Long?>(null)
+        private set
 
     /** 일정 id → 그 일정의 체크리스트 */
     private var checklists by mutableStateOf<Map<Long, ChecklistResponse>>(emptyMap())
@@ -53,6 +61,10 @@ class ChecklistState(val schedules: List<Schedule>, private val scope: Coroutine
 
     val loaded: Boolean get() = checklists.isNotEmpty()
 
+    /** 그 날짜의 생활수치 예보가 아직 없어 추천을 못 받았는지 (며칠 뒤 날짜) */
+    val noForecast: Boolean
+        get() = checklists.values.any { it.recommendationStatus == RecommendationStatus.NO_DATA }
+
     val recommendationFailed: Boolean
         get() = checklists.values.any { it.recommendationStatus == RecommendationStatus.FAILED }
 
@@ -64,7 +76,9 @@ class ChecklistState(val schedules: List<Schedule>, private val scope: Coroutine
 
     // 요청을 순서대로 보내서, 늦게 도착한 응답이 최신 상태를 덮어쓰지 않게 한다.
     private val mutex = Mutex()
-    private var date: LocalDate? = null
+    /** 보여 주고 있는 체크리스트의 날짜 */
+    var date by mutableStateOf<LocalDate?>(null)
+        private set
     private var regionCode: String? = null
 
     fun scheduleTitle(id: Long) = schedules.firstOrNull { it.id == id }?.title ?: "연결된 일정 없음"
@@ -79,12 +93,28 @@ class ChecklistState(val schedules: List<Schedule>, private val scope: Coroutine
         request {
             loading = true
             try {
-                checklists = schedules.associate { s ->
-                    val opened = api.openChecklist(OpenChecklistRequest(date.toString(), s.id, regionCode))
-                    // 다른 지역 기준이거나, 예전에 추천을 못 받았으면(조회 실패·예보 없음) 지금 다시 받는다.
-                    val stale = opened.regionCode != regionCode || opened.recommendationStatus != RecommendationStatus.OK
-                    s.id to if (stale) api.refreshRecommendations(opened.id, regionCode) else opened
-                }
+                // 일정 목록도 여기서 받아야 "다시 시도"로 복구되고, 그사이 바뀐 일정도 반영된다.
+                val found = api.timeline(date.toString()).schedules
+                    .map { Schedule(it.scheduleId, it.title, it.startAt.substring(11, 16)) }
+                schedules = found
+                if (found.none { it.id == focusScheduleId }) focusScheduleId = null
+                // 서버는 그 날짜의 내 일정만 받는다. 그사이 지워지거나 옮겨진 일정 하나 때문에
+                // 나머지 일정의 체크리스트까지 못 여는 일이 없도록 일정마다 따로 연다.
+                var failure: Exception? = null
+                checklists = schedules.mapNotNull { s ->
+                    try {
+                        val opened = api.openChecklist(OpenChecklistRequest(date.toString(), s.id, regionCode))
+                        // 다른 지역 기준이거나, 예전에 추천을 못 받았으면(조회 실패·예보 없음) 지금 다시 받는다.
+                        val stale = opened.regionCode != regionCode || opened.recommendationStatus != RecommendationStatus.OK
+                        s.id to if (stale) api.refreshRecommendations(opened.id, regionCode) else opened
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failure = failure ?: e
+                        null
+                    }
+                }.toMap()
+                failure?.let { throw it }
             } finally {
                 loading = false
             }
@@ -93,6 +123,16 @@ class ChecklistState(val schedules: List<Schedule>, private val scope: Coroutine
 
     fun reload() {
         load(date ?: return, regionCode ?: return)
+    }
+
+    /** 일정 화면에서 들어올 때: 그 날짜의 일정들을 불러오고 [focusId] 일정을 먼저 보여 준다. */
+    fun open(date: LocalDate, focusId: Long?, regionCode: String) {
+        if (date != this.date) {
+            checklists = emptyMap()
+            schedules = emptyList()
+        }
+        focusScheduleId = focusId
+        load(date, regionCode)
     }
 
     fun add(scheduleId: Long, name: String) {
@@ -150,7 +190,7 @@ class ChecklistState(val schedules: List<Schedule>, private val scope: Coroutine
     }
 
     companion object {
-        /** 디자인 시안의 예시 일정. 일정 API(기능 5)가 생기면 서버 일정으로 바꾼다. */
+        /** 미리보기용 예시 일정 */
         val sampleSchedules = listOf(
             Schedule(1, "동아리 모임", "14:00"),
             Schedule(2, "학원", "18:30"),

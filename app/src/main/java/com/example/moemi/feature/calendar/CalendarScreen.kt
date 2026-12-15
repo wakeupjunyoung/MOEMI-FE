@@ -57,6 +57,7 @@ import com.example.moemi.ui.components.ClickableIcon
 import com.example.moemi.ui.components.HorizontalLine
 import com.example.moemi.ui.components.LevelBadge
 import com.example.moemi.ui.components.StatusBadge
+import com.example.moemi.ui.components.rememberToday
 import com.example.moemi.ui.theme.Background
 import com.example.moemi.ui.theme.Border
 import com.example.moemi.ui.theme.CautionFg
@@ -88,8 +89,16 @@ private fun LocalDateTime.shortText(today: LocalDate) =
 /** 기능 1 — 생활수치 캘린더 */
 @Composable
 fun CalendarScreen(region: Region, onRegionChange: (Region) -> Unit, modifier: Modifier = Modifier) {
-    val today = remember { LocalDate.now() }
+    val today = rememberToday()
     var selected by rememberSaveable { mutableStateOf(today) }
+    // 화면이 기준으로 삼은 날. 날짜가 바뀌면 '오늘'을 보던 사용자는 새 오늘로 옮긴다.
+    var shownToday by rememberSaveable { mutableStateOf(today) }
+    LaunchedEffect(today) {
+        if (today != shownToday) {
+            if (selected == shownToday) selected = today
+            shownToday = today
+        }
+    }
     var view by rememberSaveable { mutableStateOf(CalendarView.MONTH) }
     var regions by remember { mutableStateOf(listOf(region)) }
     var calendar by remember { mutableStateOf<LifeIndexCalendar?>(null) }
@@ -97,6 +106,8 @@ fun CalendarScreen(region: Region, onRegionChange: (Region) -> Unit, modifier: M
     var refreshing by remember { mutableStateOf(false) }
     // 새로고침을 누를 때마다 올려서 서버 캐시를 건너뛰고 다시 조회한다.
     var refreshCount by remember { mutableIntStateOf(0) }
+    // 이미 처리한 새로고침. 지역만 바꿨을 때까지 캐시를 건너뛰지 않게 한다.
+    var refreshed by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         try {
@@ -108,11 +119,14 @@ fun CalendarScreen(region: Region, onRegionChange: (Region) -> Unit, modifier: M
         }
     }
 
-    LaunchedEffect(region, refreshCount) {
+    // 날짜가 바뀌면 조회 범위(오늘부터 며칠)도 바뀌니 다시 받는다.
+    LaunchedEffect(region, refreshCount, today) {
         if (calendar?.region?.code != region.code) calendar = null
         refreshing = true
+        val forced = refreshCount != refreshed
+        refreshed = refreshCount
         try {
-            calendar = LifeIndexRepository.load(region, refresh = refreshCount > 0)
+            calendar = LifeIndexRepository.load(region, refresh = forced)
             error = null
         } catch (e: CancellationException) {
             throw e
@@ -198,14 +212,14 @@ fun CalendarScreen(region: Region, onRegionChange: (Region) -> Unit, modifier: M
         ) {
             Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(2.dp))
-            ClickableIcon(AppIcons.Back, TextSecondary, size = 18.dp, onClick = {
+            ClickableIcon(AppIcons.Back, TextSecondary, size = 18.dp, contentDescription = "이전", onClick = {
                 selected = when (view) {
                     CalendarView.MONTH -> selected.minusMonths(1)
                     CalendarView.WEEK -> selected.minusWeeks(1)
                     CalendarView.DAY -> selected.minusDays(1)
                 }
             })
-            ClickableIcon(AppIcons.Forward, TextSecondary, size = 18.dp, onClick = {
+            ClickableIcon(AppIcons.Forward, TextSecondary, size = 18.dp, contentDescription = "다음", onClick = {
                 selected = when (view) {
                     CalendarView.MONTH -> selected.plusMonths(1)
                     CalendarView.WEEK -> selected.plusWeeks(1)

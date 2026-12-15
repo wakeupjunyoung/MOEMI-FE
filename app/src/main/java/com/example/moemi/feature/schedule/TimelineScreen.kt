@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.moemi.ui.components.AppIcons
+import com.example.moemi.ui.components.ClickableIcon
 import com.example.moemi.ui.components.HorizontalLine
 import com.example.moemi.ui.theme.Background
 import com.example.moemi.ui.theme.BorderStrong
@@ -52,7 +55,6 @@ import com.example.moemi.ui.theme.GoodBg
 import com.example.moemi.ui.theme.GoodDot
 import com.example.moemi.ui.theme.GoodFg
 import com.example.moemi.ui.theme.MoemiTheme
-import com.example.moemi.ui.theme.NormalDot
 import com.example.moemi.ui.theme.Primary
 import com.example.moemi.ui.theme.PrimarySoft
 import com.example.moemi.ui.theme.Sunday
@@ -63,12 +65,13 @@ import com.example.moemi.ui.theme.Track
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
 private val HourHeight = 70.dp
 private val LabelWidth = 52.dp
+
+/** 10분짜리 일정도 제목이 보이고 누를 수 있는 높이 */
+private val MinBlockHeight = 30.dp
 private val PrepBg = Color(0xFFF1F3F6)
-private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
 private val DayLabels = listOf("일", "월", "화", "수", "목", "금", "토")
 
 /** 기능 5A — 하루 타임라인 */
@@ -80,8 +83,8 @@ fun TimelineScreen(
     modifier: Modifier = Modifier,
 ) {
     val date = state.selectedDate
-    val schedules = state.schedulesOn(date)
-    val conflict = state.conflictOn(date)
+    val schedules = state.schedules
+    val conflicts = state.timeline?.conflicts.orEmpty()
 
     Column(modifier.fillMaxSize().background(Background).statusBarsPadding()) {
         // 헤더
@@ -90,6 +93,10 @@ fun TimelineScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("일정", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Spacer(Modifier.width(10.dp))
+            Text("${date.year}년 ${date.monthValue}월", fontSize = 14.sp, color = TextSecondary)
+            ClickableIcon(AppIcons.Back, TextSecondary, size = 18.dp, contentDescription = "이전 주", onClick = { state.select(date.minusWeeks(1)) })
+            ClickableIcon(AppIcons.Forward, TextSecondary, size = 18.dp, contentDescription = "다음 주", onClick = { state.select(date.plusWeeks(1)) })
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(36.dp).clip(CircleShape).background(Primary).clickable(onClick = onAdd),
@@ -101,8 +108,8 @@ fun TimelineScreen(
 
         WeekStrip(state)
 
-        if (conflict != null) {
-            val (late, early, minutes) = conflict
+        // 겹치는 일정, 준비·이동 시간이 모자란 일정 경고 (문구는 서버가 만든다)
+        conflicts.firstOrNull()?.let { conflict ->
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -115,11 +122,37 @@ fun TimelineScreen(
                 Icon(AppIcons.Warning, contentDescription = null, tint = CautionDot, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "${late.title}이 ${early.title}과 ${minutes}분 겹쳐요",
+                    conflict.message + if (conflicts.size > 1) " 외 ${conflicts.size - 1}건" else "",
                     fontSize = 13.sp,
                     color = CautionFg
                 )
             }
+        }
+
+        state.error?.let { message ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(message, fontSize = 13.sp, color = CautionFg, modifier = Modifier.weight(1f))
+                Text(
+                    "다시 시도",
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { state.load() }.padding(4.dp),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Primary
+                )
+            }
+        }
+        if (state.timeline != null && schedules.isEmpty()) {
+            Text(
+                "이 날은 일정이 없어요 · + 를 눌러 추가해 보세요",
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                fontSize = 13.sp,
+                color = TextSecondary
+            )
+        } else if (state.loading && state.timeline == null) {
+            Text("불러오는 중…", modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp), fontSize = 13.sp, color = TextSecondary)
         }
 
         DayTimeline(
@@ -134,7 +167,7 @@ fun TimelineScreen(
 @Composable
 private fun WeekStrip(state: ScheduleState) {
     val selected = state.selectedDate
-    val sunday = selected.minusDays((selected.dayOfWeek.value % 7).toLong())
+    val sunday = ScheduleState.weekStart(selected)
     val today = LocalDate.now()
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         (0..6).forEach { i ->
@@ -149,7 +182,7 @@ private fun WeekStrip(state: ScheduleState) {
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable { state.selectedDate = day }
+                    .clickable { state.select(day) }
                     .padding(vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -170,11 +203,10 @@ private fun WeekStrip(state: ScheduleState) {
                     )
                 }
                 Spacer(Modifier.height(6.dp))
-                val dot = when (state.toneOf(day)) {
-                    ScheduleTone.PRIMARY -> CautionDot
-                    ScheduleTone.CAUTION -> NormalDot
-                    ScheduleTone.GOOD -> GoodDot
-                    null -> Color.Transparent
+                val dot = when {
+                    day !in state.markedDates -> Color.Transparent
+                    day == selected && state.timeline?.conflicts?.isNotEmpty() == true -> CautionDot
+                    else -> Primary
                 }
                 Box(Modifier.size(5.dp).clip(CircleShape).background(dot))
             }
@@ -196,10 +228,10 @@ private fun place(schedules: List<ScheduleUi>): List<Placed> {
     }
     schedules.sortedBy { it.start }.forEach { s ->
         if (group.isNotEmpty() && s.start >= groupEnd) flush()
-        val taken = group.filter { it.first.end > s.start }.map { it.second }.toSet()
+        val taken = group.filter { it.first.drawEnd > s.start }.map { it.second }.toSet()
         val column = generateSequence(0) { it + 1 }.first { it !in taken }
         group += s to column
-        groupEnd = maxOf(groupEnd, s.end)
+        groupEnd = maxOf(groupEnd, s.drawEnd)
     }
     if (group.isNotEmpty()) flush()
     return result
@@ -215,7 +247,8 @@ private fun DayTimeline(
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val firstHour = schedules.minOfOrNull { it.prepStartAt.hour } ?: 9
-    LaunchedEffect(date) {
+    // 일정은 날짜를 고른 뒤에 도착하므로, 도착하면 첫 일정 쪽으로 다시 맞춘다.
+    LaunchedEffect(date, schedules.isEmpty()) {
         with(density) { scroll.scrollTo((HourHeight * (firstHour - 1).coerceAtLeast(0)).roundToPx()) }
     }
 
@@ -244,8 +277,8 @@ private fun DayTimeline(
             }
 
             // 준비·이동 블록
-            schedules.filter { it.prepMinutes > 0 || it.travelMinutes > 0 }.forEach { s ->
-                if (s.prepMinutes > 0) {
+            schedules.forEach { s ->
+                if (s.prepStartAt < s.departAt) {
                     BufferBlock(
                         "준비 ${s.prepMinutes}분",
                         background = PrepBg,
@@ -257,7 +290,7 @@ private fun DayTimeline(
                             .height(y(s.departAt) - y(s.prepStartAt))
                     )
                 }
-                if (s.travelMinutes > 0) {
+                if (s.departAt < s.start) {
                     BufferBlock(
                         "이동 ${s.travelMinutes}분" + (s.travelLabel?.let { " · $it" } ?: ""),
                         background = PrimarySoft,
@@ -281,7 +314,7 @@ private fun DayTimeline(
                     modifier = Modifier
                         .offset(x = LabelWidth + 4.dp + (width + gap) * column, y = y(s.start) + 1.dp)
                         .width(width)
-                        .height(y(s.end) - y(s.start) - 2.dp)
+                        .height((y(s.drawEnd) - y(s.start) - 2.dp).coerceAtLeast(MinBlockHeight))
                 )
             }
 
@@ -349,7 +382,7 @@ private fun ScheduleBlock(schedule: ScheduleUi, onClick: () -> Unit, modifier: M
     ) {
         Text(schedule.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = title, maxLines = 1)
         Text(
-            "${schedule.start.format(TimeFormat)} – ${schedule.end.format(TimeFormat)}",
+            schedule.timeText,
             fontSize = 12.sp,
             color = sub,
             maxLines = 1
@@ -361,5 +394,7 @@ private fun ScheduleBlock(schedule: ScheduleUi, onClick: () -> Unit, modifier: M
 @Preview(showBackground = true, widthDp = 390, heightDp = 780)
 @Composable
 private fun TimelinePreview() {
-    MoemiTheme { TimelineScreen(ScheduleState(LocalDate.now()), onAdd = {}, onOpenSchedule = {}) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    MoemiTheme { TimelineScreen(ScheduleState(LocalDate.now(), context, scope), onAdd = {}, onOpenSchedule = {}) }
 }

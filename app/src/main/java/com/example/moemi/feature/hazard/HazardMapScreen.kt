@@ -75,6 +75,7 @@ import com.example.moemi.data.remote.MoemiApi
 import com.example.moemi.ui.components.AppChip
 import com.example.moemi.ui.components.AppIcons
 import com.example.moemi.ui.components.StatusBadge
+import com.example.moemi.ui.components.rememberToday
 import com.example.moemi.ui.theme.AccidentBg
 import com.example.moemi.ui.theme.AccidentFg
 import com.example.moemi.ui.theme.AccidentPin
@@ -190,7 +191,7 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
-    val today = remember { LocalDate.now() }
+    val today = rememberToday()
     val center = HazardRepository.DEFAULT_CENTER
     var result by remember { mutableStateOf<HazardSearchResponse?>(null) }
     var error by remember { mutableStateOf<String?>(null) }

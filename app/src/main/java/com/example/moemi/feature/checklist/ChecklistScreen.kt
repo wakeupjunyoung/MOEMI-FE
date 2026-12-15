@@ -50,6 +50,7 @@ import com.example.moemi.ui.components.ClickableIcon
 import com.example.moemi.ui.components.DashedAddButton
 import com.example.moemi.ui.components.HorizontalLine
 import com.example.moemi.ui.components.StatusBadge
+import com.example.moemi.ui.components.rememberToday
 import com.example.moemi.ui.theme.Background
 import com.example.moemi.ui.theme.BorderStrong
 import com.example.moemi.ui.theme.CautionBg
@@ -77,11 +78,18 @@ private data class RowUi(
 
 private data class NameDialog(val title: String, val initial: String, val onConfirm: (String) -> Unit)
 
+private val DayNames = listOf("일", "월", "화", "수", "목", "금", "토")
+
 /** 기능 2 — 외출 전 준비물 체크리스트 */
 @Composable
 fun ChecklistScreen(state: ChecklistState, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    var scope by rememberSaveable { mutableStateOf(state.schedules.first().id) }
+    var scope by rememberSaveable(state.focusScheduleId, state.schedules) {
+        mutableStateOf(state.focusScheduleId ?: state.schedules.firstOrNull()?.id ?: ALL)
+    }
     var editing by rememberSaveable { mutableStateOf(false) }
+    val today = rememberToday()
+    val shownDate = state.date
+    val isToday = shownDate == null || shownDate == today
     var dialog by remember { mutableStateOf<NameDialog?>(null) }
 
     val scoped = if (scope == ALL) state.items.toList() else state.items.filter { it.scheduleId == scope }
@@ -113,8 +121,15 @@ fun ChecklistScreen(state: ChecklistState, onBack: () -> Unit, modifier: Modifie
             Modifier.fillMaxWidth().padding(start = 10.dp, end = 20.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack)
+            ClickableIcon(AppIcons.Back, TextPrimary, onClick = onBack, contentDescription = "뒤로")
             Text("외출 준비물", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            shownDate?.let {
+                Text(
+                    "  ${it.monthValue}월 ${it.dayOfMonth}일 (${DayNames[it.dayOfWeek.value % 7]})",
+                    fontSize = 14.sp,
+                    color = TextSecondary
+                )
+            }
             Spacer(Modifier.weight(1f))
             Text(
                 if (editing) "완료" else "편집",
@@ -147,12 +162,14 @@ fun ChecklistScreen(state: ChecklistState, onBack: () -> Unit, modifier: Modifie
         ProgressCard(done, total, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
 
         // 추천 항목
-        SectionTitle("추천 항목", "오늘 생활수치 기준")
+        SectionTitle("추천 항목", if (isToday) "오늘 생활수치 기준" else "${shownDate?.monthValue}월 ${shownDate?.dayOfMonth}일 생활수치 기준")
         AppCard(Modifier.padding(horizontal = 16.dp)) {
             when {
                 !state.loaded -> EmptyText(if (state.loading) "불러오는 중…" else "체크리스트를 불러오지 못했어요")
                 state.recommendationFailed -> EmptyText("추천 정보를 불러오지 못했습니다.\n아래에서 준비물을 직접 추가할 수 있어요.")
-                recommended.isEmpty() -> EmptyText("오늘은 추천할 준비물이 없어요")
+                recommended.isEmpty() && state.noForecast ->
+                    EmptyText("이 날은 아직 생활수치 예보가 없어\n추천 준비물을 정할 수 없어요")
+                recommended.isEmpty() -> EmptyText(if (isToday) "오늘은 추천할 준비물이 없어요" else "이 날은 추천할 준비물이 없어요")
                 else -> recommended.forEachIndexed { i, row ->
                     if (i > 0) HorizontalLine(Modifier.padding(start = 50.dp, end = 16.dp))
                     ChecklistRow(row, editing, onToggle, onRename, onDelete)
@@ -304,7 +321,7 @@ private fun ChecklistRow(
         row.tag?.let { StatusBadge(it, EndedBg, TextSecondary) }
         row.reason?.let { StatusBadge(it, CautionBg, CautionFg) }
         if (editing) {
-            ClickableIcon(AppIcons.Close, TextTertiary, onClick = { onDelete(row) }, size = 20.dp)
+            ClickableIcon(AppIcons.Close, TextTertiary, onClick = { onDelete(row) }, size = 20.dp, contentDescription = "${row.name} 삭제")
         }
     }
 }

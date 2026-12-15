@@ -34,7 +34,17 @@ object ReminderNotifications {
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    fun show(context: Context, id: String, title: String, body: String, target: String, scheduleId: Long, checklistId: Long) {
+    /** @param date 알림이 가리키는 일정 날짜(yyyy-MM-dd). 반복 일정은 scheduleId 만으로 날짜를 알 수 없다. */
+    fun show(
+        context: Context,
+        id: String,
+        title: String,
+        body: String,
+        target: String,
+        scheduleId: Long,
+        date: String?,
+        checklistId: Long,
+    ) {
         if (!canPost(context)) return
         ensureChannel(context)
 
@@ -43,6 +53,7 @@ object ReminderNotifications {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(MainActivity.EXTRA_REMINDER_TARGET, target)
             .putExtra(MainActivity.EXTRA_SCHEDULE_ID, scheduleId)
+            .putExtra(MainActivity.EXTRA_DATE, date)
             .putExtra(MainActivity.EXTRA_CHECKLIST_ID, checklistId)
         val contentIntent = PendingIntent.getActivity(
             context, id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

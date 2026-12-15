@@ -62,6 +62,7 @@ object ReminderScheduler {
             .putExtra(ReminderReceiver.EXTRA_BODY, reminder.notificationBody)
             .putExtra(ReminderReceiver.EXTRA_TARGET, reminder.target.name)
             .putExtra(ReminderReceiver.EXTRA_SCHEDULE_ID, reminder.scheduleId)
+            .putExtra(ReminderReceiver.EXTRA_DATE, reminder.startAt.toLocalDate().toString())
             .putExtra(ReminderReceiver.EXTRA_CHECKLIST_ID, reminder.checklistId ?: -1L)
         return PendingIntent.getBroadcast(
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

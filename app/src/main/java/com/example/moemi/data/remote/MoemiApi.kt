@@ -14,6 +14,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 import java.io.IOException
@@ -72,6 +73,89 @@ interface MoemiService {
         @Query("radius") radius: Int,
         @Query("type") types: List<String>? = null,
     ): HazardSearchResponse
+
+    // ── 기능 4: 버스 (cityCode 를 생략하면 서버의 기본 도시) ──
+
+    @GET("api/transit/stops")
+    suspend fun searchStops(@Query("keyword") keyword: String): StopSearchResponse
+
+    @GET("api/transit/routes")
+    suspend fun searchRoutes(@Query("keyword") keyword: String): RouteSearchResponse
+
+    /** routeId 를 주면 그 노선의 도착 정보만 */
+    @GET("api/transit/stops/{nodeId}/arrivals")
+    suspend fun arrivals(
+        @Path("nodeId") nodeId: String,
+        @Query("cityCode") cityCode: String? = null,
+        @Query("routeId") routeId: String? = null,
+    ): ArrivalLookupResponse
+
+    @GET("api/transit/stops/{nodeId}/routes")
+    suspend fun routesOfStop(@Path("nodeId") nodeId: String, @Query("cityCode") cityCode: String? = null): RouteSearchResponse
+
+    @GET("api/transit/routes/{routeId}")
+    suspend fun routeDetail(@Path("routeId") routeId: String, @Query("cityCode") cityCode: String? = null): RouteDetailResponse
+
+    @GET("api/transit/routes/{routeId}/locations")
+    suspend fun busLocations(@Path("routeId") routeId: String, @Query("cityCode") cityCode: String? = null): BusLocationsResponse
+
+    /** 즐겨찾기와 실시간 정보. 화면이 보이는 동안 30초 정도마다 부른다. */
+    @GET("api/transit/favorites/realtime")
+    suspend fun favoritesRealtime(): List<FavoriteRealtimeResponse>
+
+    @POST("api/transit/favorites")
+    suspend fun addFavorite(@Body request: AddFavoriteRequest): FavoriteResponse
+
+    @PATCH("api/transit/favorites/{favoriteId}")
+    suspend fun updateFavorite(@Path("favoriteId") favoriteId: Long, @Body request: UpdateFavoriteRequest): FavoriteResponse
+
+    @DELETE("api/transit/favorites/{favoriteId}")
+    suspend fun removeFavorite(@Path("favoriteId") favoriteId: Long)
+
+    /** 기기의 즐겨찾기 전체를 새 순서대로 보낸다. */
+    @PUT("api/transit/favorites/order")
+    suspend fun reorderFavorites(@Body request: ReorderFavoritesRequest): List<FavoriteResponse>
+
+    // ── 기능 5: 일정 (바꾼 뒤에는 예정 알림을 다시 받아야 한다) ──
+
+    @GET("api/schedules")
+    suspend fun calendar(@Query("from") from: String, @Query("to") to: String): List<CalendarDayResponse>
+
+    @GET("api/schedules/timeline")
+    suspend fun timeline(@Query("date") date: String): TimelineResponse
+
+    @GET("api/schedules/{scheduleId}")
+    suspend fun schedule(@Path("scheduleId") scheduleId: Long): ScheduleResponse
+
+    @POST("api/schedules")
+    suspend fun createSchedule(@Body request: ScheduleRequest): ScheduleResponse
+
+    @PUT("api/schedules/{scheduleId}")
+    suspend fun updateSchedule(@Path("scheduleId") scheduleId: Long, @Body request: ScheduleRequest): ScheduleResponse
+
+    @DELETE("api/schedules/{scheduleId}")
+    suspend fun deleteSchedule(@Path("scheduleId") scheduleId: Long)
+
+    /** 저장하지 않고 문장에서 일정 후보를 읽는다. */
+    @POST("api/schedules/parse")
+    suspend fun parseSchedule(@Body request: ParseRequest): ScheduleCandidateResponse
+
+    @POST("api/schedules/travel-time")
+    suspend fun travelTime(@Body request: TravelTimeRequest): TravelEstimate
+
+    // ── 기능 6: 일정 준비 알림 ──
+
+    @GET("api/reminders/settings")
+    suspend fun reminderSettings(): ReminderSettingsResponse
+
+    @PUT("api/reminders/settings")
+    suspend fun updateReminderSettings(@Body request: ReminderSettingsRequest): ReminderSettingsResponse
+
+    @PUT("api/reminders/schedules/{scheduleId}")
+    suspend fun updateScheduleReminder(
+        @Path("scheduleId") scheduleId: Long,
+        @Body request: ScheduleReminderRequest,
+    ): ScheduleReminderResponse
 }
 
 object MoemiApi {
@@ -108,11 +192,13 @@ object MoemiApi {
             .create()
     }
 
+    /** 서버가 보낸 에러 본문. 본문은 한 번만 읽을 수 있으니 code 와 message 가 둘 다 필요하면 이것을 쓴다. */
+    fun errorOf(error: Throwable): ErrorResponse? = (error as? HttpException)?.response()?.errorBody()?.string()
+        ?.let { body -> runCatching { json.decodeFromString<ErrorResponse>(body) }.getOrNull() }
+
     /** 화면에 보여줄 에러 문구. 서버가 보낸 ErrorResponse.message가 있으면 그대로 쓴다. */
     fun messageOf(error: Throwable): String = when (error) {
-        is HttpException -> error.response()?.errorBody()?.string()
-            ?.let { body -> runCatching { json.decodeFromString<ErrorResponse>(body).message }.getOrNull() }
-            ?: "서버 오류가 발생했어요 (${error.code()})"
+        is HttpException -> errorOf(error)?.message ?: "서버 오류가 발생했어요 (${error.code()})"
         is IOException -> "서버에 연결할 수 없어요. 네트워크를 확인해 주세요."
         else -> "알 수 없는 오류가 발생했어요."
     }
