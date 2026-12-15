@@ -61,6 +61,10 @@ class ChecklistState(initialSchedules: List<Schedule>, private val scope: Corout
 
     val loaded: Boolean get() = checklists.isNotEmpty()
 
+    /** 그 날짜의 생활수치 예보가 아직 없어 추천을 못 받았는지 (며칠 뒤 날짜) */
+    val noForecast: Boolean
+        get() = checklists.values.any { it.recommendationStatus == RecommendationStatus.NO_DATA }
+
     val recommendationFailed: Boolean
         get() = checklists.values.any { it.recommendationStatus == RecommendationStatus.FAILED }
 
@@ -72,7 +76,9 @@ class ChecklistState(initialSchedules: List<Schedule>, private val scope: Corout
 
     // 요청을 순서대로 보내서, 늦게 도착한 응답이 최신 상태를 덮어쓰지 않게 한다.
     private val mutex = Mutex()
-    private var date: LocalDate? = null
+    /** 보여 주고 있는 체크리스트의 날짜 */
+    var date by mutableStateOf<LocalDate?>(null)
+        private set
     private var regionCode: String? = null
 
     fun scheduleTitle(id: Long) = schedules.firstOrNull { it.id == id }?.title ?: "연결된 일정 없음"
