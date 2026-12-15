@@ -2,6 +2,8 @@ package com.example.moemi.data.remote
 
 import com.example.moemi.feature.schedule.ScheduleDraft
 import com.example.moemi.feature.schedule.ScheduleState
+import com.example.moemi.feature.schedule.ScheduleTone
+import com.example.moemi.feature.schedule.ScheduleUi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -226,5 +228,26 @@ class TransitScheduleModelsTest {
         val reset = saved.copy(reminderEnabled = null, reminderAnchor = null, reminderOffsets = emptyList())
         assertTrue(reset.resetsReminder)
         assertEquals(emptyList<Int>(), reset.toRequest(conflictConfirmed = false).reminderOffsetsMinutes)
+    }
+
+    @Test
+    fun overnightScheduleIsCarriedToTheNextDay() {
+        val overnight = TimelineSchedule(
+            scheduleId = 3, title = "야간 근무", startAt = "2026-12-15T22:00:00", endAt = "2026-12-16T01:00:00",
+            prepStartAt = "2026-12-15T22:00:00", departAt = "2026-12-15T22:00:00", endsNextDay = true,
+        )
+
+        with(ScheduleState) {
+            assertTrue(overnight.endsOn(LocalDate.of(2026, 12, 16)))
+            assertFalse(overnight.endsOn(LocalDate.of(2026, 12, 17)))
+            assertFalse(overnight.copy(endsNextDay = false).endsOn(LocalDate.of(2026, 12, 16)))
+        }
+        val carried = ScheduleUi(
+            id = 3, title = "야간 근무", start = LocalTime.MIN, end = LocalTime.of(1, 0),
+            endLabel = ScheduleState.endLabel(LocalTime.of(1, 0), nextDay = false), place = null,
+            tone = ScheduleTone.PRIMARY, prepStartAt = LocalTime.MIN, departAt = LocalTime.MIN,
+            prepMinutes = 0, travelMinutes = 0, travelLabel = null, source = overnight, carriedOver = true,
+        )
+        assertEquals("전날 22:00 – 01:00", carried.timeText)
     }
 }

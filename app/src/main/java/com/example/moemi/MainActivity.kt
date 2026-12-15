@@ -221,6 +221,8 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
                         },
                         onOpenSchedule = {
                             detailId = it.id
+                            // 전날 시작한 일정은 전날 회차로 연다 (반복 일정의 상세·준비물 날짜).
+                            schedule.detailOccurrence = if (it.carriedOver) schedule.selectedDate.minusDays(1) else null
                             scheduleRoute = ScheduleRoute.DETAIL
                         },
                     )

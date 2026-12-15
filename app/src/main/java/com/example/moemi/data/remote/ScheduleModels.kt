@@ -120,7 +120,7 @@ data class TimelineSchedule(
     val travelMode: TravelMode? = null,
     val prepStartAt: String,
     val departAt: String,
-    /** endAt 이 다음 날이면 true. 이런 일정은 시작한 날의 타임라인에만 나온다. */
+    /** endAt 이 다음 날이면 true. 서버는 시작한 날의 타임라인에만 보내 주니, 다음 날 화면은 전날 타임라인에서 찾는다. */
     val endsNextDay: Boolean = false,
     val checklist: ChecklistSummary? = null,
 )

@@ -65,7 +65,6 @@ import com.example.moemi.ui.theme.Track
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
 private val HourHeight = 70.dp
 private val LabelWidth = 52.dp
@@ -73,7 +72,6 @@ private val LabelWidth = 52.dp
 /** 10분짜리 일정도 제목이 보이고 누를 수 있는 높이 */
 private val MinBlockHeight = 30.dp
 private val PrepBg = Color(0xFFF1F3F6)
-private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
 private val DayLabels = listOf("일", "월", "화", "수", "목", "금", "토")
 
 /** 기능 5A — 하루 타임라인 */
@@ -384,8 +382,7 @@ private fun ScheduleBlock(schedule: ScheduleUi, onClick: () -> Unit, modifier: M
     ) {
         Text(schedule.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = title, maxLines = 1)
         Text(
-            schedule.endLabel?.let { "${schedule.start.format(TimeFormat)} – $it" }
-                ?: "${schedule.start.format(TimeFormat)} 시작",
+            schedule.timeText,
             fontSize = 12.sp,
             color = sub,
             maxLines = 1

@@ -24,6 +24,8 @@ import com.example.moemi.reminder.ReminderSync
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -33,6 +35,8 @@ import java.time.LocalTime
 enum class ScheduleTone { PRIMARY, CAUTION, GOOD }
 
 /** 타임라인에 그릴 일정 하나. 시각은 선택한 날짜 안으로 잘라 둔다(전날 준비 시작, 다음 날 종료 등). */
+private val HourMinute = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+
 data class ScheduleUi(
     val id: Long,
     val title: String,
@@ -49,7 +53,17 @@ data class ScheduleUi(
     val travelMinutes: Int,
     val travelLabel: String?,
     val source: TimelineSchedule,
+    /** 전날 시작해 이 날 새벽에 끝나는 일정. 이 날 00:00부터 그린다. */
+    val carriedOver: Boolean = false,
 ) {
+    /** 블록에 보여 줄 시간 ("22:00 – 01:00 (다음 날)", 전날 시작이면 "전날 22:00 – 01:00") */
+    val timeText: String
+        get() {
+            val startText = if (carriedOver) "전날 " + LocalDateTime.parse(source.startAt).toLocalTime().format(HourMinute)
+            else start.format(HourMinute)
+            return endLabel?.let { "$startText – $it" } ?: "$startText 시작"
+        }
+
     /** 종료 시각이 없는 일정은 1시간짜리로 그린다. */
     val drawEnd: LocalTime get() = end ?: start.plusHours(1).let { if (it < start) LocalTime.MAX else it }
 }
@@ -191,6 +205,13 @@ class ScheduleState(today: LocalDate, private val context: Context, private val 
     var timeline by mutableStateOf<TimelineResponse?>(null)
         private set
 
+    /** 전날 시작해 [selectedDate] 새벽에 끝나는 일정. 서버 타임라인은 시작한 날에만 일정을 보내 준다. */
+    var carriedOver by mutableStateOf<List<TimelineSchedule>>(emptyList())
+        private set
+
+    /** 상세로 연 반복 일정의 회차 날짜. 전날 시작한 일정을 열면 전날이다. null 이면 [selectedDate] */
+    var detailOccurrence by mutableStateOf<LocalDate?>(null)
+
     /** 보고 있는 주에서 일정이 있는 날 */
     var markedDates by mutableStateOf<Set<LocalDate>>(emptySet())
         private set
@@ -231,9 +252,10 @@ class ScheduleState(today: LocalDate, private val context: Context, private val 
      * 상세에서 보고 있는 날짜. 서버의 date 는 반복 일정의 첫 날짜라서, 반복 일정은 타임라인에서 고른 날짜를 쓴다.
      */
     val detailDate: LocalDate
-        get() = detail?.takeIf { it.repeatType == RepeatType.NONE }?.let { LocalDate.parse(it.date) } ?: selectedDate
+        get() = detail?.takeIf { it.repeatType == RepeatType.NONE }?.let { LocalDate.parse(it.date) }
+            ?: detailOccurrence ?: selectedDate
 
-    val schedules: List<ScheduleUi> get() = timeline?.let { toUi(it) }.orEmpty()
+    val schedules: List<ScheduleUi> get() = timeline?.let { toUi(it, carriedOver) }.orEmpty()
 
     fun select(date: LocalDate) {
         val weekChanged = weekStart(date) != weekStart(selectedDate)
@@ -243,8 +265,12 @@ class ScheduleState(today: LocalDate, private val context: Context, private val 
 
     /** 날짜가 바뀌면 새 응답이 올 때까지(또는 실패했을 때) 앞 날짜의 일정이 보이지 않게 비운다. */
     private fun showDate(date: LocalDate) {
-        if (date != selectedDate) timeline = null
+        if (date != selectedDate) {
+            timeline = null
+            carriedOver = emptyList()
+        }
         selectedDate = date
+        detailOccurrence = null
     }
 
     fun load(weekChanged: Boolean = true) {
@@ -253,12 +279,23 @@ class ScheduleState(today: LocalDate, private val context: Context, private val 
         loadJob = scope.launch {
             loading = true
             try {
-                timeline = api.timeline(date.toString())
+                coroutineScope {
+                    val previous = async { api.timeline(date.minusDays(1).toString()) }
+                    timeline = api.timeline(date.toString())
+                    carriedOver = previous.await().schedules.filter { it.endsOn(date) }
+                }
                 if (weekChanged || markedDates.isEmpty()) {
                     val from = weekStart(date)
-                    markedDates = api.calendar(from.toString(), from.plusDays(6).toString())
-                        .filter { it.schedules.isNotEmpty() }
-                        .map { LocalDate.parse(it.date) }
+                    // 전날(토요일)에 시작해 일요일 새벽에 끝나는 일정도 표시하려고 하루 앞부터 받는다.
+                    markedDates = api.calendar(from.minusDays(1).toString(), from.plusDays(6).toString())
+                        .flatMap { day ->
+                            val d = LocalDate.parse(day.date)
+                            listOfNotNull(
+                                d.takeIf { day.schedules.isNotEmpty() },
+                                d.plusDays(1).takeIf { day.schedules.any { it.endsNextDay } },
+                            )
+                        }
+                        .filter { !it.isBefore(from) }
                         .toSet()
                 }
                 error = null
@@ -429,7 +466,7 @@ class ScheduleState(today: LocalDate, private val context: Context, private val 
         }
     }
 
-    private fun toUi(t: TimelineResponse): List<ScheduleUi> {
+    private fun toUi(t: TimelineResponse, carried: List<TimelineSchedule>): List<ScheduleUi> {
         val day = LocalDate.parse(t.date)
         val conflicted = t.conflicts.flatMap { listOfNotNull(it.earlierScheduleId, it.laterScheduleId) }.toSet()
         fun clip(text: String?): LocalTime? = text?.let {
@@ -440,13 +477,14 @@ class ScheduleState(today: LocalDate, private val context: Context, private val 
                 else -> at.toLocalTime()
             }
         }
-        return t.schedules.mapIndexed { i, s ->
+        val all = carried.map { it to true } + t.schedules.map { it to false }
+        return all.mapIndexed { i, (s, isCarried) ->
             ScheduleUi(
                 id = s.scheduleId,
                 title = s.title,
                 start = clip(s.startAt)!!,
                 end = clip(s.endAt),
-                endLabel = s.endAt?.let { endLabel(LocalDateTime.parse(it).toLocalTime(), s.endsNextDay) },
+                endLabel = s.endAt?.let { endLabel(LocalDateTime.parse(it).toLocalTime(), s.endsNextDay && !isCarried) },
                 place = s.place,
                 tone = when {
                     s.scheduleId in conflicted -> ScheduleTone.CAUTION
@@ -459,6 +497,7 @@ class ScheduleState(today: LocalDate, private val context: Context, private val 
                 travelMinutes = s.travelMinutes ?: 0,
                 travelLabel = s.travelMode?.label,
                 source = s,
+                carriedOver = isCarried,
             )
         }
     }
@@ -466,7 +505,11 @@ class ScheduleState(today: LocalDate, private val context: Context, private val 
     companion object {
         /** 다음 날 끝나는 일정의 종료 시각에는 "(다음 날)"을 붙인다. */
         fun endLabel(end: LocalTime, nextDay: Boolean): String =
-            end.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) + if (nextDay) " (다음 날)" else ""
+            end.format(HourMinute) + if (nextDay) " (다음 날)" else ""
+
+        /** [date] 새벽에 끝나는, 전날 시작한 일정인지 */
+        fun TimelineSchedule.endsOn(date: LocalDate): Boolean =
+            endsNextDay && endAt?.let { LocalDateTime.parse(it).toLocalDate() == date } == true
 
         /** 서버 문구 끝에 붙는 개발자용 안내("확인 후 conflictConfirmed=true로 …")는 사용자에게 보이지 않는다. */
         fun conflictText(message: String): String = message.substringBefore(" 확인 후 conflictConfirmed")
