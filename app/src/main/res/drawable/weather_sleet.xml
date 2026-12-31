@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 날씨 카드 그림 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="100dp" android:height="100dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <path android:pathData="M17.24,43.9 a15.6,15.6 0 1,0 31.2,0 a15.6,15.6 0 1,0 -31.2,0 Z M32.06,34.54 a21.06,21.06 0 1,0 42.12,0 a21.06,21.06 0 1,0 -42.12,0 Z M57.8,46.24 a13.26,13.26 0 1,0 26.52,0 a13.26,13.26 0 1,0 -26.52,0 Z M25.04,43.9 A7.8,7.8 0 0,0 17.24,51.7 L17.24,51.7 A7.8,7.8 0 0,0 25.04,59.5 L76.52,59.5 A7.8,7.8 0 0,0 84.32,51.7 L84.32,51.7 A7.8,7.8 0 0,0 76.52,43.9 Z" android:fillColor="#26203050"/>
+    <path android:pathData="M17.24,41.56 a15.6,15.6 0 1,0 31.2,0 a15.6,15.6 0 1,0 -31.2,0 Z M32.06,32.2 a21.06,21.06 0 1,0 42.12,0 a21.06,21.06 0 1,0 -42.12,0 Z M57.8,43.9 a13.26,13.26 0 1,0 26.52,0 a13.26,13.26 0 1,0 -26.52,0 Z M25.04,41.56 A7.8,7.8 0 0,0 17.24,49.36 L17.24,49.36 A7.8,7.8 0 0,0 25.04,57.16 L76.52,57.16 A7.8,7.8 0 0,0 84.32,49.36 L84.32,49.36 A7.8,7.8 0 0,0 76.52,41.56 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="50" android:startY="11.14" android:endX="50" android:endY="57.16" android:startColor="#FFE1E7F0" android:endColor="#FFAEBBCE"/>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M34,72.85 C35.3,76.1 37.64,79.35 37.64,82.86 A3.64,3.64 0 0,1 30.36,82.86 C30.36,79.35 32.7,76.1 34,72.85 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="34" android:startY="72.85" android:endX="34" android:endY="86.5" android:startColor="#FFA9D8FF" android:endColor="#FF3D8BE8"/>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M50,79 L50,91 M55.2,82 L44.8,88 M55.2,88 L44.8,82" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.52" android:strokeLineCap="round"/>
+    <path android:pathData="M66,72.85 C67.3,76.1 69.64,79.35 69.64,82.86 A3.64,3.64 0 0,1 62.36,82.86 C62.36,79.35 64.7,76.1 66,72.85 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="66" android:startY="72.85" android:endX="66" android:endY="86.5" android:startColor="#FFA9D8FF" android:endColor="#FF3D8BE8"/>
+        </aapt:attr>
+    </path>
+</vector>

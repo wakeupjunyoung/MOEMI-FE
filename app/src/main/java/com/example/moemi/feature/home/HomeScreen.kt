@@ -343,7 +343,7 @@ private fun HourColumn(hour: HourlyWeather, first: Boolean) {
             color = Color.White
         )
         Spacer(Modifier.height(6.dp))
-        WeatherIllustration(hour.condition, time?.let(::isNight) ?: false, Modifier.size(30.dp), detailed = false)
+        WeatherIllustration(hour.condition, time?.let(::isNight) ?: false, Modifier.size(30.dp))
         val pop = hour.precipitationProbability
         Text(
             if (pop != null && pop >= 30) "$pop%" else " ",
