@@ -160,9 +160,10 @@ fun ClickableIcon(
 
 /** 하단 탭바 */
 enum class AppTab(val label: String, val icon: ImageVector) {
-    HOME("홈", AppIcons.Home),
     CALENDAR("캘린더", AppIcons.Calendar),
     SCHEDULE("일정", AppIcons.Schedule),
+    // 홈은 가운데
+    HOME("홈", AppIcons.Home),
     BUS("버스", AppIcons.Bus),
     MAP("지도", AppIcons.MapPin),
 }
