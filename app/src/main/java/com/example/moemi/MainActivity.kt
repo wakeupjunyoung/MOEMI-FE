@@ -225,6 +225,11 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
                             schedule.detailOccurrence = if (it.carriedOver) schedule.selectedDate.minusDays(1) else null
                             scheduleRoute = ScheduleRoute.DETAIL
                         },
+                        onAddAt = { date, start, end ->
+                            schedule.newDraftAt(date, start, end)
+                            detailId = 0L
+                            scheduleRoute = ScheduleRoute.NEW
+                        },
                     )
                     ScheduleRoute.NEW -> {
                         val editingId = schedule.draft?.id

@@ -3,6 +3,9 @@ package com.example.moemi.feature.schedule
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,7 +27,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +42,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +73,8 @@ import com.example.moemi.ui.theme.Track
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 private val HourHeight = 70.dp
 private val LabelWidth = 52.dp
@@ -74,12 +84,28 @@ private val MinBlockHeight = 30.dp
 private val PrepBg = Color(0xFFF1F3F6)
 private val DayLabels = listOf("일", "월", "화", "수", "목", "금", "토")
 
+private const val DAY_MINUTES = 24 * 60
+/** 드래그로 고르는 시간은 15분 단위로 맞춘다. */
+private const val SNAP_MINUTES = 15
+/** 두 번 탭만 하고 끌지 않으면 1시간짜리 일정 */
+private const val DEFAULT_MINUTES = 60
+private val HourMinuteText = DateTimeFormatter.ofPattern("HH:mm")
+
+private fun snapDown(minute: Int) = minute / SNAP_MINUTES * SNAP_MINUTES
+private fun snapRound(minute: Int) = ((minute + SNAP_MINUTES / 2) / SNAP_MINUTES * SNAP_MINUTES).coerceAtMost(DAY_MINUTES)
+
+/** 하루의 분을 시각으로. 24:00 은 그날 끝인 23:59 로 둔다. */
+private fun timeOf(minute: Int): LocalTime =
+    if (minute >= DAY_MINUTES) LocalTime.of(23, 59) else LocalTime.of(minute / 60, minute % 60)
+
 /** 기능 5A — 하루 타임라인 */
 @Composable
 fun TimelineScreen(
     state: ScheduleState,
     onAdd: () -> Unit,
     onOpenSchedule: (ScheduleUi) -> Unit,
+    /** 빈 시간대를 두 번 탭하고 끌어서 고른 시간으로 새 일정을 연다. */
+    onAddAt: (LocalDate, LocalTime, LocalTime) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val date = state.selectedDate
@@ -146,7 +172,7 @@ fun TimelineScreen(
         }
         if (state.timeline != null && schedules.isEmpty()) {
             Text(
-                "이 날은 일정이 없어요 · + 를 눌러 추가해 보세요",
+                "이 날은 일정이 없어요 · 시간대를 두 번 탭하고 끌어서 추가해 보세요",
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 fontSize = 13.sp,
                 color = TextSecondary
@@ -159,6 +185,7 @@ fun TimelineScreen(
             date = date,
             schedules = schedules,
             onOpenSchedule = onOpenSchedule,
+            onAddAt = { start, end -> onAddAt(date, start, end) },
             modifier = Modifier.weight(1f)
         )
     }
@@ -242,9 +269,12 @@ private fun DayTimeline(
     date: LocalDate,
     schedules: List<ScheduleUi>,
     onOpenSchedule: (ScheduleUi) -> Unit,
+    onAddAt: (LocalTime, LocalTime) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scroll = rememberScrollState()
+    // 두 번 탭한 뒤 끌고 있는 시간대 (분 단위, 0 ~ 1440). 손을 떼면 새 일정으로 연다.
+    var selection by remember(date) { mutableStateOf<IntRange?>(null) }
     val density = LocalDensity.current
     val firstHour = schedules.minOfOrNull { it.prepStartAt.hour } ?: 9
     // 일정은 날짜를 고른 뒤에 도착하므로, 도착하면 첫 일정 쪽으로 다시 맞춘다.
@@ -262,6 +292,46 @@ private fun DayTimeline(
                 .padding(top = 10.dp, end = 16.dp)
         ) {
             val laneWidth = maxWidth - LabelWidth - 4.dp
+
+            // 빈 곳을 두 번 탭하고 끌면 시간대를 고른다. 일정 블록 아래에 깔려서 블록 누르기는 그대로 된다.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .pointerInput(date) {
+                        val hourPx = HourHeight.toPx()
+                        fun minuteAt(y: Float) = (y / hourPx * 60).roundToInt().coerceIn(0, DAY_MINUTES)
+                        awaitEachGesture {
+                            val first = awaitFirstDown()
+                            waitForUpOrCancellation() ?: return@awaitEachGesture
+                            val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+                                awaitFirstDown()
+                            } ?: return@awaitEachGesture
+                            if ((second.position - first.position).getDistance() > viewConfiguration.touchSlop * 4) {
+                                return@awaitEachGesture
+                            }
+                            // 이제부터는 스크롤 대신 시간대를 고른다.
+                            second.consume()
+                            val anchor = snapDown(minuteAt(second.position.y)).coerceAtMost(DAY_MINUTES - SNAP_MINUTES)
+                            var moved = false
+                            selection = anchor..(anchor + DEFAULT_MINUTES).coerceAtMost(DAY_MINUTES)
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == second.id } ?: break
+                                if (!change.pressed) break
+                                change.consume()
+                                if (!moved && (change.position - second.position).getDistance() < viewConfiguration.touchSlop) continue
+                                moved = true
+                                val current = snapRound(minuteAt(change.position.y))
+                                selection = if (current >= anchor) {
+                                    anchor..maxOf(current, anchor + SNAP_MINUTES)
+                                } else {
+                                    current..(anchor + SNAP_MINUTES)
+                                }
+                            }
+                            selection?.let { range -> onAddAt(timeOf(range.first), timeOf(range.last)) }
+                            selection = null
+                        }
+                    }
+            )
 
             // 시간 눈금
             (0..23).forEach { hour ->
@@ -316,6 +386,30 @@ private fun DayTimeline(
                         .width(width)
                         .height((y(s.drawEnd) - y(s.start) - 2.dp).coerceAtLeast(MinBlockHeight))
                 )
+            }
+
+            // 고르는 중인 시간대
+            selection?.let { range ->
+                val top = HourHeight * (range.first / 60f)
+                val height = HourHeight * ((range.last - range.first) / 60f)
+                Box(
+                    Modifier
+                        .offset(x = LabelWidth + 4.dp, y = top)
+                        .width(laneWidth)
+                        .height(height)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Primary.copy(alpha = 0.18f))
+                        .border(1.5.dp, Primary, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        "새 일정 · ${timeOf(range.first).format(HourMinuteText)} ~ ${timeOf(range.last).format(HourMinuteText)}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Primary,
+                        maxLines = 1
+                    )
+                }
             }
 
             // 현재 시각
