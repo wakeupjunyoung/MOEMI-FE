@@ -1,5 +1,6 @@
 package com.example.moemi.feature.hazard
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -127,6 +128,8 @@ private const val DEFAULT_ZOOM = 14.0
 /** 지도를 이만큼 넘게 옮기고 멈추면 그 가운데로 위험 정보를 다시 찾는다. */
 private const val RESEARCH_DISTANCE_M = 300.0
 private val SheetHeight = 300.dp
+/** 접었을 때는 손잡이와 제목 줄만 보인다. */
+private val SheetPeekHeight = 64.dp
 
 private val hourMinute = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -178,6 +181,8 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var satellite by rememberSaveable { mutableStateOf(false) }
+    var sheetExpanded by rememberSaveable { mutableStateOf(true) }
+    val sheetHeight by animateDpAsState(if (sheetExpanded) SheetHeight else SheetPeekHeight, label = "sheet")
     // 마지막으로 위험 정보를 찾은 지점 (반경 원의 가운데)
     var center by rememberSaveable(stateSaver = GeoPointSaver) { mutableStateOf(HazardRepository.DEFAULT_CENTER) }
     val camera = rememberCameraPositionState {
@@ -263,7 +268,7 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
                 isTiltGesturesEnabled = false,
             ),
             // 지도 가운데와 네이버 로고가 검색창·목록 시트에 가리지 않게
-            contentPadding = PaddingValues(top = 120.dp, bottom = SheetHeight),
+            contentPadding = PaddingValues(top = 120.dp, bottom = sheetHeight),
             onMapClick = { _, _ -> focusManager.clearFocus() },
         ) {
             CircleOverlay(
@@ -288,6 +293,7 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
                         zIndex = if (selected) 1 else 0,
                         onClick = {
                             selectedId = h.id
+                            sheetExpanded = true
                             val index = visible.indexOf(h)
                             if (index >= 0) coroutineScope.launch { listState.animateScrollToItem(index) }
                             true
@@ -344,11 +350,13 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(SheetHeight)
+                .height(sheetHeight)
                 .shadow(12.dp, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                 .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                 .background(Color.White)
         ) {
+            // 손잡이·제목 줄을 누르면 시트를 접거나 편다.
+            Column(Modifier.fillMaxWidth().clickable { sheetExpanded = !sheetExpanded }) {
             Box(
                 Modifier
                     .padding(top = 10.dp)
@@ -358,7 +366,7 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
                     .background(SheetHandle)
             )
             Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("주변 위험 정보 ${activeCount}건", fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -371,6 +379,7 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
                     Spacer(Modifier.width(4.dp))
                     Icon(AppIcons.Refresh, "새로고침", tint = TextTertiary, modifier = Modifier.size(14.dp))
                 }
+            }
             }
             LazyColumn(Modifier.weight(1f), state = listState) {
                 if (visible.isEmpty()) {
