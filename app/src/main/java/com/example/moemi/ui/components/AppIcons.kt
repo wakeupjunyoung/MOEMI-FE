@@ -78,6 +78,18 @@ object AppIcons {
             fills = listOf("M12 2C13 8 16 11 22 12C16 13 13 16 12 22C11 16 8 13 2 12C8 11 11 8 12 2Z")
         )
     }
+    val Settings by lazy {
+        lineIcon(
+            "Settings",
+            listOf(
+                circle(12f, 12f, 3f),
+                circle(12f, 12f, 7f),
+                "M12 2.5V5", "M12 19V21.5", "M2.5 12H5", "M19 12H21.5",
+                "M5.3 5.3L7 7", "M17 17L18.7 18.7", "M5.3 18.7L7 17", "M17 7L18.7 5.3",
+            ),
+            strokeWidth = 1.7f
+        )
+    }
     val DragHandle by lazy {
         lineIcon(
             "DragHandle",
