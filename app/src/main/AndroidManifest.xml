@@ -23,6 +23,11 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Moemi">
+        <!-- 네이버 지도 Client ID (app/build.gradle.kts 의 naver.mapClientId) -->
+        <meta-data
+            android:name="com.naver.maps.map.NCP_KEY_ID"
+            android:value="${naverMapClientId}" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

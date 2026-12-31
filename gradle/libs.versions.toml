@@ -11,9 +11,13 @@ composeBom = "2026.02.01"
 json = "20250517"
 retrofit = "3.0.0"
 okhttp = "4.12.0"
+naverMapSdk = "3.24.3"
+naverMapCompose = "1.9.0"
 kotlinxSerializationJson = "1.9.0"
 
 [libraries]
+naver-map-sdk = { group = "com.naver.maps", name = "map-sdk", version.ref = "naverMapSdk" }
+naver-map-compose = { group = "io.github.fornewid", name = "naver-map-compose", version.ref = "naverMapCompose" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

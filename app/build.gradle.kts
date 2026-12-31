@@ -14,6 +14,9 @@ val localProperties = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 val moemiBaseUrl: String = localProperties.getProperty("moemi.baseUrl") ?: deployedBaseUrl
+// 네이버 클라우드 플랫폼 Maps 의 Client ID. local.properties 에 naver.mapClientId=... 로 적는다 (git 에 올리지 않는다).
+// 비어 있으면 지도 타일만 보이지 않고 나머지 화면은 그대로 동작한다.
+val naverMapClientId: String = localProperties.getProperty("naver.mapClientId") ?: ""
 
 android {
     namespace = "com.example.moemi"
@@ -30,6 +33,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "BASE_URL", "\"$moemiBaseUrl\"")
+        manifestPlaceholders["naverMapClientId"] = naverMapClientId
     }
 
     buildTypes {
@@ -61,6 +65,8 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.kotlinx.serialization)
     implementation(libs.okhttp)
+    implementation(libs.naver.map.sdk)
+    implementation(libs.naver.map.compose)
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     // 안드로이드의 org.json 은 로컬 단위 테스트에서 동작하지 않아 실제 구현을 넣는다.
