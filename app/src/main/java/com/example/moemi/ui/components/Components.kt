@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,16 +68,19 @@ fun AppChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modi
     val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = modifier
-            .height(32.dp)
+            // 글자 크기를 키워도 글씨가 칩 밖으로 넘치지 않게 높이는 최소값만 두고 한 줄로 쓴다.
+            .heightIn(min = 32.dp)
             .clip(shape)
             .background(if (selected) Primary else Color.White)
             .then(if (selected) Modifier else Modifier.border(1.dp, Border, shape))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text,
+            maxLines = 1,
+            softWrap = false,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) Color.White else TextSecondary
