@@ -30,10 +30,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -163,29 +166,11 @@ fun NewScheduleScreen(
                 )
             } else {
                 Spacer(Modifier.height(16.dp))
-                DraftCard(
+                DraftEditor(
+                    state = state,
                     draft = draft,
                     fromSentence = !editing && (draft.notes.isNotEmpty() || draft.missing.isNotEmpty() || sentence.isNotBlank()),
                     onEdit = { dialog = it },
-                    onPickDate = {
-                        val d = draft.date ?: state.selectedDate
-                        DatePickerDialog(context, { _, y, m, day -> state.update { it.copy(date = LocalDate.of(y, m + 1, day), missing = it.missing - "date") } },
-                            d.year, d.monthValue - 1, d.dayOfMonth).show()
-                    },
-                    onPickStart = {
-                        val t = draft.start ?: LocalTime.of(9, 0)
-                        TimePickerDialog(context, { _, h, m -> state.update { it.copy(start = LocalTime.of(h, m), missing = it.missing - "startTime") } },
-                            t.hour, t.minute, true).show()
-                    },
-                    onChooseStart = { time -> state.update { it.copy(start = time, startOptions = emptyList()) } },
-                    onPickEnd = {
-                        val t = draft.end ?: (draft.start ?: LocalTime.of(9, 0)).plusHours(1)
-                        TimePickerDialog(context, { _, h, m -> state.update { it.copy(end = LocalTime.of(h, m)) } }, t.hour, t.minute, true).show()
-                    },
-                    onClearEnd = { state.update { it.copy(end = null) } },
-                    onCycleRepeat = {
-                        state.update { it.copy(repeat = RepeatType.entries[(it.repeat.ordinal + 1) % RepeatType.entries.size]) }
-                    },
                 )
 
                 Spacer(Modifier.height(12.dp))
@@ -250,26 +235,118 @@ fun NewScheduleScreen(
         }
     }
 
-    draft?.let { d ->
-        when (dialog) {
-            EditDialog.TITLE -> TextDialog("제목", d.title, onDismiss = { dialog = null }) { text ->
-                state.update { it.copy(title = text.take(100), missing = it.missing - "title") }
-                dialog = null
+    draft?.let { d -> DraftDialogs(state, d, dialog, onDismiss = { dialog = null }) }
+    ConflictDialog(state, onSaved)
+}
+
+/** 타임라인을 두 번 탭해 고른 시간대로 바로 쓰는 직접 입력 창. 문장 입력 없이 항목만 고친다. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DirectInputSheet(state: ScheduleState, onDismiss: () -> Unit, onSaved: () -> Unit) {
+    val draft = state.draft ?: return
+    var dialog by remember { mutableStateOf<EditDialog?>(null) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Background) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("새 일정", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "취소",
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onDismiss).padding(6.dp),
+                    fontSize = 14.sp,
+                    color = TextSecondary
+                )
             }
-            EditDialog.PLACE -> TextDialog("장소", d.place, onDismiss = { dialog = null }) { text ->
-                // 장소가 바뀌면 예전 좌표로 이동 시간을 계산하지 않도록 지운다.
-                state.update { it.copy(place = text.take(100), placeLat = null, placeLng = null) }
-                dialog = null
+            state.error?.let { Text(it, fontSize = 13.sp, color = CautionFg, modifier = Modifier.padding(top = 6.dp)) }
+            Spacer(Modifier.height(12.dp))
+            DraftEditor(state, draft, fromSentence = false, onEdit = { dialog = it })
+            Spacer(Modifier.height(16.dp))
+            val canSave = draft.canSave && !state.saving
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (canSave) Primary else Primary.copy(alpha = 0.4f))
+                    .clickable(enabled = canSave) { state.save(onSaved = onSaved) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    when {
+                        state.saving -> "저장하는 중…"
+                        draft.title.isBlank() -> "제목을 입력해 주세요"
+                        else -> "저장"
+                    },
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
             }
-            EditDialog.PREP -> MinutesDialog("준비 시간 (분)", d.prepMinutes, onDismiss = { dialog = null }) { minutes ->
-                state.update { it.copy(prepMinutes = minutes) }
-                dialog = null
-            }
-            EditDialog.TRAVEL -> TravelDialog(state, d, onDismiss = { dialog = null })
-            null -> {}
         }
     }
+    DraftDialogs(state, draft, dialog, onDismiss = { dialog = null })
+    ConflictDialog(state, onSaved)
+}
 
+/** 항목 카드와 날짜·시각 고르기 */
+@Composable
+private fun DraftEditor(state: ScheduleState, draft: ScheduleDraft, fromSentence: Boolean, onEdit: (EditDialog) -> Unit) {
+    val context = LocalContext.current
+    DraftCard(
+        draft = draft,
+        fromSentence = fromSentence,
+        onEdit = onEdit,
+        onPickDate = {
+            val d = draft.date ?: state.selectedDate
+            DatePickerDialog(context, { _, y, m, day -> state.update { it.copy(date = LocalDate.of(y, m + 1, day), missing = it.missing - "date") } },
+                d.year, d.monthValue - 1, d.dayOfMonth).show()
+        },
+        onPickStart = {
+            val t = draft.start ?: LocalTime.of(9, 0)
+            TimePickerDialog(context, { _, h, m -> state.update { it.copy(start = LocalTime.of(h, m), missing = it.missing - "startTime") } },
+                t.hour, t.minute, true).show()
+        },
+        onChooseStart = { time -> state.update { it.copy(start = time, startOptions = emptyList()) } },
+        onPickEnd = {
+            val t = draft.end ?: (draft.start ?: LocalTime.of(9, 0)).plusHours(1)
+            TimePickerDialog(context, { _, h, m -> state.update { it.copy(end = LocalTime.of(h, m)) } }, t.hour, t.minute, true).show()
+        },
+        onClearEnd = { state.update { it.copy(end = null) } },
+        onCycleRepeat = {
+            state.update { it.copy(repeat = RepeatType.entries[(it.repeat.ordinal + 1) % RepeatType.entries.size]) }
+        },
+    )
+}
+
+@Composable
+private fun DraftDialogs(state: ScheduleState, d: ScheduleDraft, dialog: EditDialog?, onDismiss: () -> Unit) {
+    when (dialog) {
+        EditDialog.TITLE -> TextDialog("제목", d.title, onDismiss = onDismiss) { text ->
+            state.update { it.copy(title = text.take(100), missing = it.missing - "title") }
+            onDismiss()
+        }
+        EditDialog.PLACE -> TextDialog("장소", d.place, onDismiss = onDismiss) { text ->
+            // 장소가 바뀌면 예전 좌표로 이동 시간을 계산하지 않도록 지운다.
+            state.update { it.copy(place = text.take(100), placeLat = null, placeLng = null) }
+            onDismiss()
+        }
+        EditDialog.PREP -> MinutesDialog("준비 시간 (분)", d.prepMinutes, onDismiss = onDismiss) { minutes ->
+            state.update { it.copy(prepMinutes = minutes) }
+            onDismiss()
+        }
+        EditDialog.TRAVEL -> TravelDialog(state, d, onDismiss = onDismiss)
+        null -> {}
+    }
+}
+
+@Composable
+private fun ConflictDialog(state: ScheduleState, onSaved: () -> Unit) {
     state.pendingConflict?.let { message ->
         AlertDialog(
             onDismissRequest = state::dismissConflict,

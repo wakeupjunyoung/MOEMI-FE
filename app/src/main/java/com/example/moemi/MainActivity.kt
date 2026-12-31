@@ -42,6 +42,7 @@ import com.example.moemi.feature.checklist.ChecklistState
 import com.example.moemi.feature.hazard.HazardMapScreen
 import com.example.moemi.feature.home.HomeScreen
 import com.example.moemi.feature.reminder.UpcomingRemindersScreen
+import com.example.moemi.feature.schedule.DirectInputSheet
 import com.example.moemi.feature.schedule.NewScheduleScreen
 import com.example.moemi.feature.schedule.ReminderSettingsScreen
 import com.example.moemi.feature.schedule.ScheduleDetailScreen
@@ -133,6 +134,8 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
 
     // 일정 탭 안에서 열려 있는 화면 (타임라인 → 새 일정 → 알림 설정, 타임라인 → 일정 상세 → 수정/준비물)
     var scheduleRoute by rememberSaveable { mutableStateOf(ScheduleRoute.TIMELINE) }
+    // 타임라인을 두 번 탭해서 연 직접 입력 창
+    var quickAdd by remember { mutableStateOf(false) }
     // 일정 상세에서 보고 있는 일정. 없으면 0
     var detailId by rememberSaveable { mutableLongStateOf(0L) }
 
@@ -238,8 +241,7 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
                         },
                         onAddAt = { date, start, end ->
                             schedule.newDraftAt(date, start, end)
-                            detailId = 0L
-                            scheduleRoute = ScheduleRoute.NEW
+                            quickAdd = true
                         },
                     )
                     ScheduleRoute.NEW -> {
@@ -312,6 +314,17 @@ fun MoemiApp(openRequest: OpenRequest? = null) {
                 AppTab.BUS -> BusScreen(bus)
             }
         }
+    }
+
+    if (quickAdd && tab == AppTab.SCHEDULE && scheduleRoute == ScheduleRoute.TIMELINE) {
+        DirectInputSheet(
+            schedule,
+            onDismiss = {
+                quickAdd = false
+                schedule.draft = null
+            },
+            onSaved = { quickAdd = false },
+        )
     }
 }
 
