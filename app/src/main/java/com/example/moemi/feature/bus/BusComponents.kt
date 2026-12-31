@@ -39,20 +39,12 @@ import com.example.moemi.ui.theme.TextPrimary
 import com.example.moemi.ui.theme.TextSecondary
 import com.example.moemi.ui.theme.TextTertiary
 import kotlinx.coroutines.delay
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 
 private val TrunkGreen = Color(0xFF2E9E5B)
 private val StarYellow = Color(0xFFF5B400)
 
 /** 도착 정보 자동 새로고침 주기. TAGO 호출 한도를 생각해 30초로 둔다. */
 const val REFRESH_INTERVAL_MS = 30_000L
-
-val ClockFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
-
-/** 서버가 준 조회 시각(yyyy-MM-ddTHH:mm:ss)을 "14:32:10" 으로 */
-fun clockOf(fetchedAt: String?): String? =
-    fetchedAt?.let { runCatching { LocalDateTime.parse(it).format(ClockFormat) }.getOrNull() }
 
 /** Badge color of a bus route; ended routes are greyed out. */
 enum class RouteColor(val color: Color) { TRUNK(TrunkGreen), BRANCH(Primary), ENDED(EndedPin) }

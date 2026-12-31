@@ -35,6 +35,10 @@ interface MoemiService {
         @Query("refresh") refresh: Boolean = false,
     ): LifeIndexCalendarResponse
 
+    /** 홈 날씨 카드: 현재 기온·날씨, 오늘 최저/최고, 앞으로 12시간 */
+    @GET("api/weather")
+    suspend fun weather(@Query("regionCode") regionCode: String): WeatherResponse
+
     /** 날짜(+일정)의 체크리스트를 돌려준다. 처음이면 생활수치 추천 항목을 넣어 만든다. */
     @POST("api/checklists")
     suspend fun openChecklist(@Body request: OpenChecklistRequest): ChecklistResponse

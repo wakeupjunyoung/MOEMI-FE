@@ -1,21 +1,19 @@
 package com.example.moemi.feature.hazard
 
-import androidx.compose.animation.core.animateOffsetAsState
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -23,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,37 +31,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.moemi.data.GeoPoint
@@ -72,6 +60,7 @@ import com.example.moemi.data.remote.HazardSearchResponse
 import com.example.moemi.data.remote.HazardSearchStatus
 import com.example.moemi.data.remote.HazardState
 import com.example.moemi.data.remote.MoemiApi
+import com.example.moemi.feature.schedule.Places
 import com.example.moemi.ui.components.AppChip
 import com.example.moemi.ui.components.AppIcons
 import com.example.moemi.ui.components.StatusBadge
@@ -89,35 +78,41 @@ import com.example.moemi.ui.theme.ConstructionPin
 import com.example.moemi.ui.theme.EndedBg
 import com.example.moemi.ui.theme.EndedFg
 import com.example.moemi.ui.theme.EndedPin
-import com.example.moemi.ui.theme.MapBase
-import com.example.moemi.ui.theme.MapPark
-import com.example.moemi.ui.theme.MapParkText
-import com.example.moemi.ui.theme.MapRiver
-import com.example.moemi.ui.theme.MapRoadText
-import com.example.moemi.ui.theme.MoemiTheme
 import com.example.moemi.ui.theme.Primary
 import com.example.moemi.ui.theme.PrimarySoft
 import com.example.moemi.ui.theme.SheetHandle
 import com.example.moemi.ui.theme.TextPrimary
 import com.example.moemi.ui.theme.TextSecondary
 import com.example.moemi.ui.theme.TextTertiary
+import com.naver.maps.geometry.LatLng
+import com.naver.maps.map.CameraAnimation
+import com.naver.maps.map.CameraPosition
+import com.naver.maps.map.CameraUpdate
+import com.naver.maps.map.compose.CircleOverlay
+import com.naver.maps.map.compose.ExperimentalNaverMapApi
+import com.naver.maps.map.compose.MapProperties
+import com.naver.maps.map.compose.MapType
+import com.naver.maps.map.compose.MapUiSettings
+import com.naver.maps.map.compose.Marker
+import com.naver.maps.map.compose.NaverMap
+import com.naver.maps.map.compose.rememberCameraPositionState
+import com.naver.maps.map.compose.rememberMarkerState
+import com.naver.maps.map.util.MarkerIcons
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import kotlin.math.cos
-import kotlin.math.roundToInt
 
 /** 서버 HazardType과 이름이 같다. */
-enum class HazardType(val label: String, val short: String, val pin: Color, val badgeBg: Color, val badgeFg: Color) {
-    CONSTRUCTION("공사", "공", ConstructionPin, ConstructionBg, ConstructionFg),
-    CONTROL("통제", "통", CautionDot, CautionBg, CautionFg),
-    ACCIDENT("사고", "사", AccidentPin, AccidentBg, AccidentFg),
-    OTHER("기타", "기", Primary, PrimarySoft, Primary),
+enum class HazardType(val label: String, val pin: Color, val badgeBg: Color, val badgeFg: Color) {
+    CONSTRUCTION("공사", ConstructionPin, ConstructionBg, ConstructionFg),
+    CONTROL("통제", CautionDot, CautionBg, CautionFg),
+    ACCIDENT("사고", AccidentPin, AccidentBg, AccidentFg),
+    OTHER("기타", Primary, PrimarySoft, Primary),
 }
 
-/** x, y는 디자인(390 폭) 기준 좌표로, 핀의 뾰족한 끝 위치 */
 data class Hazard(
     val id: String,
     val type: HazardType,
@@ -125,37 +120,37 @@ data class Hazard(
     val distanceM: Int,
     val period: String,
     val ended: Boolean,
-    val x: Float,
-    val y: Float,
+    val position: LatLng,
 )
 
 private val radiusOptions = listOf(500, 1000, 2000)
-private const val DESIGN_WIDTH = 390f
-private val ME = Offset(200f, 300f)
-
-/** 지도 그림의 축척: 1km = 132 (디자인 좌표) */
-private const val UNITS_PER_METER = 0.132
-private const val METERS_PER_DEGREE = 111_320.0
+private const val DEFAULT_ZOOM = 14.0
+/** 지도를 이만큼 넘게 옮기고 멈추면 그 가운데로 위험 정보를 다시 찾는다. */
+private const val RESEARCH_DISTANCE_M = 300.0
+private val SheetHeight = 300.dp
+/** 접었을 때는 손잡이와 제목 줄만 보인다. */
+private val SheetPeekHeight = 64.dp
 
 private val hourMinute = DateTimeFormatter.ofPattern("HH:mm")
 
+private val GeoPointSaver = listSaver<GeoPoint, Double>(
+    save = { listOf(it.lat, it.lng) },
+    restore = { GeoPoint(it[0], it[1]) },
+)
+
+private fun GeoPoint.toLatLng() = LatLng(lat, lng)
+
 private fun formatDistance(m: Int) = if (m < 1000) "${m}m" else "%.1fkm".format(m / 1000f)
 
-/** 서버 응답을 지도에 그릴 모양으로. 위경도는 기준 위치(ME)에서 떨어진 거리만큼 옮겨 찍는다. */
-private fun HazardResponse.toUi(center: GeoPoint, today: LocalDate): Hazard {
-    val eastM = (lng - center.lng) * METERS_PER_DEGREE * cos(Math.toRadians(center.lat))
-    val northM = (lat - center.lat) * METERS_PER_DEGREE
-    return Hazard(
-        id = id,
-        type = HazardType.entries.firstOrNull { it.name == type } ?: HazardType.OTHER,
-        title = title,
-        distanceM = distanceM,
-        period = periodText(startAt?.let(LocalDateTime::parse), endAt?.let(LocalDateTime::parse), state, today),
-        ended = state == HazardState.ENDED,
-        x = ME.x + (eastM * UNITS_PER_METER).toFloat(),
-        y = ME.y - (northM * UNITS_PER_METER).toFloat(),
-    )
-}
+private fun HazardResponse.toUi(today: LocalDate) = Hazard(
+    id = id,
+    type = HazardType.entries.firstOrNull { it.name == type } ?: HazardType.OTHER,
+    title = title,
+    distanceM = distanceM,
+    period = periodText(startAt?.let(LocalDateTime::parse), endAt?.let(LocalDateTime::parse), state, today),
+    ended = state == HazardState.ENDED,
+    position = LatLng(lat, lng),
+)
 
 /** "9.15 ~ 9.30 · 진행 중", "오늘 10:00 ~ 18:00 · 진행 중", "13:40 발생 · 진행 중" */
 private fun periodText(start: LocalDateTime?, end: LocalDateTime?, state: HazardState, today: LocalDate): String {
@@ -177,28 +172,47 @@ private fun periodText(start: LocalDateTime?, end: LocalDateTime?, state: Hazard
     return listOfNotNull(period, stateLabel).joinToString(" · ")
 }
 
-/** 기능 3 — 지도 기반 주변 위험 알리미 */
+/** 기능 3 — 지도 기반 주변 위험 알리미. 지도를 끌어 옮기면 그 주변의 위험 정보를 다시 찾는다. */
+@OptIn(ExperimentalNaverMapApi::class)
 @Composable
 fun HazardMapScreen(modifier: Modifier = Modifier) {
     var typeFilter by rememberSaveable { mutableStateOf<HazardType?>(null) }
-    var radius by rememberSaveable { mutableStateOf(1000) }
+    var radius by rememberSaveable { mutableIntStateOf(1000) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    var panTarget by remember { mutableStateOf(Offset.Zero) }
-    val pan by animateOffsetAsState(panTarget, label = "pan")
+    var satellite by rememberSaveable { mutableStateOf(false) }
+    var sheetExpanded by rememberSaveable { mutableStateOf(true) }
+    val sheetHeight by animateDpAsState(if (sheetExpanded) SheetHeight else SheetPeekHeight, label = "sheet")
+    // 마지막으로 위험 정보를 찾은 지점 (반경 원의 가운데)
+    var center by rememberSaveable(stateSaver = GeoPointSaver) { mutableStateOf(HazardRepository.DEFAULT_CENTER) }
+    val camera = rememberCameraPositionState {
+        position = CameraPosition(HazardRepository.DEFAULT_CENTER.toLatLng(), DEFAULT_ZOOM)
+    }
 
+    val context = LocalContext.current
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
     val today = rememberToday()
-    val center = HazardRepository.DEFAULT_CENTER
     var result by remember { mutableStateOf<HazardSearchResponse?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var searchMessage by remember { mutableStateOf<String?>(null) }
     var reloadCount by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(reloadCount) {
+    // 지도를 끌다가 멈추면, 충분히 옮겨졌을 때만 그 가운데로 다시 찾는다.
+    LaunchedEffect(camera) {
+        snapshotFlow { camera.isMoving }.filter { !it }.collect {
+            val target = camera.position.target
+            if (target.distanceTo(center.toLatLng()) > RESEARCH_DISTANCE_M) {
+                center = GeoPoint(target.latitude, target.longitude)
+            }
+        }
+    }
+
+    LaunchedEffect(center, reloadCount) {
         error = null
+        result = null
         try {
             // 반경 칩은 화면에서 거르므로 가장 넓은 반경으로 한 번만 받아 둔다.
             result = HazardRepository.search(center, radiusOptions.max())
@@ -208,7 +222,7 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
             error = MoemiApi.messageOf(e)
         }
     }
-    val hazards = remember(result) { result?.hazards.orEmpty().map { it.toUi(center, today) } }
+    val hazards = remember(result) { result?.hazards.orEmpty().map { it.toUi(today) } }
     val loading = result == null && error == null
     val canRetry = error != null || result?.status == HazardSearchStatus.FAILED
 
@@ -218,37 +232,74 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
         .sortedWith(compareBy<Hazard> { it.ended }.thenBy { it.distanceM })
     val activeCount = visible.count { !it.ended }
 
-    fun focusOn(h: Hazard) {
-        selectedId = h.id
-        // 선택한 핀이 지도 보이는 영역 가운데쯤 오도록 이동
-        panTarget = Offset(195f - h.x, 250f - (h.y - 20f))
+    fun moveTo(target: LatLng) {
+        coroutineScope.launch { camera.animate(CameraUpdate.scrollTo(target), CameraAnimation.Easing) }
     }
 
-    BoxWithConstraints(modifier.fillMaxSize().background(MapBase)) {
-        val scale = constraints.maxWidth / DESIGN_WIDTH
+    fun focusOn(h: Hazard) {
+        selectedId = h.id
+        moveTo(h.position)
+    }
 
-        // 지도 (핀 + 반경 + 내 위치)
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clipToBounds()
-                .graphicsLayer {
-                    translationX = pan.x * scale
-                    translationY = pan.y * scale
-                }
+    fun searchPlace() {
+        focusManager.clearFocus()
+        val text = query.trim()
+        if (text.isEmpty()) return
+        coroutineScope.launch {
+            val found = Places.geocode(context, text)
+            if (found == null) {
+                searchMessage = "'$text' 위치를 찾지 못했어요"
+            } else {
+                searchMessage = null
+                moveTo(LatLng(found.first, found.second))
+            }
+        }
+    }
+
+    Box(modifier.fillMaxSize()) {
+        NaverMap(
+            modifier = Modifier.fillMaxSize(),
+            cameraPositionState = camera,
+            properties = MapProperties(mapType = if (satellite) MapType.Hybrid else MapType.Basic),
+            uiSettings = MapUiSettings(
+                isZoomControlEnabled = false,
+                isCompassEnabled = false,
+                isScaleBarEnabled = false,
+                isTiltGesturesEnabled = false,
+            ),
+            // 지도 가운데와 네이버 로고가 검색창·목록 시트에 가리지 않게
+            contentPadding = PaddingValues(top = 120.dp, bottom = sheetHeight),
+            onMapClick = { _, _ -> focusManager.clearFocus() },
         ) {
-            MapCanvas(scale, radius)
+            CircleOverlay(
+                center = center.toLatLng(),
+                radius = radius.toDouble(),
+                color = Primary.copy(alpha = 0.08f),
+                outlineWidth = 1.5.dp,
+                outlineColor = Primary,
+            )
             visible.forEach { h ->
-                HazardPin(
-                    hazard = h,
-                    selected = h.id == selectedId,
-                    scale = scale,
-                    onClick = {
-                        selectedId = h.id
-                        val index = visible.indexOf(h)
-                        coroutineScope.launch { listState.animateScrollToItem(index) }
-                    }
-                )
+                key(h.id) {
+                    val selected = h.id == selectedId
+                    Marker(
+                        state = rememberMarkerState(key = h.id, position = h.position),
+                        icon = MarkerIcons.BLACK,
+                        iconTintColor = if (h.ended) EndedPin else h.type.pin,
+                        width = if (selected) 34.dp else 26.dp,
+                        height = if (selected) 44.dp else 34.dp,
+                        captionText = if (selected) h.title else h.type.label,
+                        captionTextSize = if (selected) 13.sp else 11.sp,
+                        alpha = if (h.ended) 0.6f else 1f,
+                        zIndex = if (selected) 1 else 0,
+                        onClick = {
+                            selectedId = h.id
+                            sheetExpanded = true
+                            val index = visible.indexOf(h)
+                            if (index >= 0) coroutineScope.launch { listState.animateScrollToItem(index) }
+                            true
+                        },
+                    )
+                }
             }
         }
 
@@ -257,14 +308,30 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
             SearchBar(
                 query = query,
                 onQueryChange = { query = it },
-                onSearch = { focusManager.clearFocus() },
+                onSearch = ::searchPlace,
                 onLocate = {
-                    panTarget = Offset.Zero
                     focusManager.clearFocus()
+                    val here = Places.lastLocation(context)
+                    moveTo(here?.let { LatLng(it.first, it.second) } ?: HazardRepository.DEFAULT_CENTER.toLatLng())
                 }
             )
+            searchMessage?.let {
+                Text(
+                    it,
+                    modifier = Modifier
+                        .padding(start = 16.dp, top = 6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    fontSize = 12.sp,
+                    color = CautionFg
+                )
+            }
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 AppChip("전체", typeFilter == null, { typeFilter = null })
@@ -274,6 +341,7 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
                 AppChip("반경 ${formatDistance(radius)}", false, {
                     radius = radiusOptions[(radiusOptions.indexOf(radius) + 1) % radiusOptions.size]
                 })
+                AppChip(if (satellite) "일반 지도" else "위성 지도", satellite, { satellite = !satellite })
             }
         }
 
@@ -282,11 +350,13 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(340.dp)
+                .height(sheetHeight)
                 .shadow(12.dp, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                 .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                 .background(Color.White)
         ) {
+            // 손잡이·제목 줄을 누르면 시트를 접거나 편다.
+            Column(Modifier.fillMaxWidth().clickable { sheetExpanded = !sheetExpanded }) {
             Box(
                 Modifier
                     .padding(top = 10.dp)
@@ -296,7 +366,7 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
                     .background(SheetHandle)
             )
             Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("주변 위험 정보 ${activeCount}건", fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -305,15 +375,11 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
                     Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !loading) { reloadCount++ }.padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val fetchedAt = result?.fetchedAt?.let(LocalDateTime::parse)
-                    Text(
-                        if (loading) "불러오는 중…" else fetchedAt?.let { "갱신 ${it.format(hourMinute)}" } ?: "새로고침",
-                        fontSize = 12.sp,
-                        color = TextTertiary
-                    )
+                    Text(if (loading) "불러오는 중…" else "새로고침", fontSize = 12.sp, color = TextTertiary)
                     Spacer(Modifier.width(4.dp))
                     Icon(AppIcons.Refresh, "새로고침", tint = TextTertiary, modifier = Modifier.size(14.dp))
                 }
+            }
             }
             LazyColumn(Modifier.weight(1f), state = listState) {
                 if (visible.isEmpty()) {
@@ -323,7 +389,7 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
                             error != null -> "$error\n눌러서 다시 시도"
                             result?.status == HazardSearchStatus.FAILED -> "불러오지 못함 · 다시 시도"
                             result?.status == HazardSearchStatus.UNSUPPORTED_REGION -> "이 지역은 아직 지원하지 않습니다"
-                            else -> "주변에 등록된 정보가 없습니다"
+                            else -> "이 주변에 등록된 정보가 없습니다\n지도를 끌어서 다른 곳을 살펴보세요"
                         }
                         Text(
                             message,
@@ -340,14 +406,7 @@ fun HazardMapScreen(modifier: Modifier = Modifier) {
                 itemsIndexed(visible, key = { _, h -> h.id }) { _, h ->
                     HazardRow(h, h.id == selectedId) { focusOn(h) }
                 }
-                item {
-                    Text(
-                        "출처: ${result?.source ?: "국가교통정보센터 돌발상황정보"}",
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
-                        fontSize = 11.sp,
-                        color = TextTertiary
-                    )
-                }
+                item { Spacer(Modifier.height(12.dp)) }
             }
         }
     }
@@ -361,6 +420,7 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit, onSearch: 
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .height(48.dp)
+            .shadow(4.dp, shape)
             .clip(shape)
             .background(Color.White)
             .border(1.dp, Border, shape)
@@ -386,97 +446,6 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit, onSearch: 
             contentAlignment = Alignment.Center
         ) {
             Icon(AppIcons.Locate, "내 위치", tint = Primary, modifier = Modifier.size(22.dp))
-        }
-    }
-}
-
-/** 실제 지도 SDK 대신 디자인의 지도 그림을 그린다. */
-@Composable
-private fun MapCanvas(scale: Float, radiusM: Int) {
-    val textMeasurer = rememberTextMeasurer()
-    Canvas(Modifier.fillMaxSize()) {
-        fun p(x: Float, y: Float) = Offset(x * scale, y * scale)
-        val big = 2000f
-
-        // 화면 밖까지 넉넉히 칠해서 지도를 움직여도 빈 곳이 안 보이게
-        drawRect(MapBase, topLeft = p(-big, -big), size = Size(big * 3 * scale, big * 3 * scale))
-        drawRoundRect(MapPark, topLeft = p(236f, 160f), size = Size(120f * scale, 76f * scale), cornerRadius = CornerRadius(18f * scale))
-
-        val river = Path().apply {
-            moveTo(-big * scale, 392f * scale)
-            lineTo(-10f * scale, 392f * scale)
-            cubicTo(120f * scale, 368f * scale, 250f * scale, 432f * scale, 400f * scale, 380f * scale)
-            lineTo(big * scale, 380f * scale)
-        }
-        drawPath(river, MapRiver, style = Stroke(26f * scale, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-        listOf(280f to 14f, 196f to 7f, 440f to 7f).forEach { (y, w) ->
-            drawLine(Color.White, p(-big, y), p(big, y), strokeWidth = w * scale)
-        }
-        listOf(205f to 14f, 92f to 7f, 318f to 7f).forEach { (x, w) ->
-            drawLine(Color.White, p(x, -big), p(x, big), strokeWidth = w * scale)
-        }
-
-        drawText(textMeasurer, "하남대로", topLeft = p(22f, 263f),
-            style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium, color = MapRoadText))
-        drawText(textMeasurer, "수완공원", topLeft = p(248f, 217f),
-            style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium, color = MapParkText))
-
-        // 조회 반경 (1km = 132)
-        val r = 132f * radiusM / 1000f * scale
-        val me = p(ME.x, ME.y)
-        drawCircle(Primary.copy(alpha = 0.07f), r, me)
-        drawCircle(
-            Primary, r, me,
-            style = Stroke(1.2f * scale, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f * scale, 5f * scale)))
-        )
-
-        // 내 위치
-        drawCircle(Primary.copy(alpha = 0.18f), 18f * scale, me)
-        drawCircle(Color.White, 10f * scale, me)
-        drawCircle(Primary, 7f * scale, me)
-    }
-}
-
-@Composable
-private fun HazardPin(hazard: Hazard, selected: Boolean, scale: Float, onClick: () -> Unit) {
-    val radius = if (selected) 17.5f else 14f
-    val widthDp = radius * 2 + 2
-    val heightDp = radius * 2.571f + 2
-    val color = if (hazard.ended) EndedPin else hazard.type.pin
-    val letter = if (hazard.ended) "종" else hazard.type.short
-
-    Box(
-        Modifier
-            .offset {
-                IntOffset(
-                    (hazard.x * scale - widthDp.dp.toPx() / 2).roundToInt(),
-                    (hazard.y * scale - heightDp.dp.toPx()).roundToInt()
-                )
-            }
-            .size(widthDp.dp, heightDp.dp)
-            .graphicsLayer { alpha = if (hazard.ended) 0.7f else 1f }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val border = 1.dp.toPx()
-            val r = size.width / 2 - border
-            val cx = size.width / 2
-            val cy = r + border
-            val tipY = size.height - border
-            val k = tipY - cy
-            val path = Path().apply {
-                moveTo(cx, tipY)
-                cubicTo(cx - r * 0.2857f, cy + k * 0.727f, cx - r, cy + k * 0.35f, cx - r, cy)
-                arcTo(Rect(cx - r, cy - r, cx + r, cy + r), 180f, 180f, false)
-                cubicTo(cx + r, cy + k * 0.35f, cx + r * 0.2857f, cy + k * 0.727f, cx, tipY)
-                close()
-            }
-            drawPath(path, color)
-            drawPath(path, Color.White, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
-        }
-        Box(Modifier.size(widthDp.dp), contentAlignment = Alignment.Center) {
-            Text(letter, fontSize = if (selected) 15.sp else 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
     }
 }
@@ -514,10 +483,4 @@ private fun HazardRow(hazard: Hazard, selected: Boolean, onClick: () -> Unit) {
             color = if (hazard.ended) TextTertiary else TextSecondary
         )
     }
-}
-
-@Preview(showBackground = true, widthDp = 390, heightDp = 780)
-@Composable
-private fun HazardMapScreenPreview() {
-    MoemiTheme { HazardMapScreen() }
 }

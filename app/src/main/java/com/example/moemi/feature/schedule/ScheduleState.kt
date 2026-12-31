@@ -318,6 +318,11 @@ class ScheduleState(today: LocalDate, private val context: Context, private val 
         draft = ScheduleDraft(date = date, start = next.toLocalTime())
     }
 
+    /** 타임라인에서 드래그로 고른 시간대로 빈 일정을 연다. */
+    fun newDraftAt(date: LocalDate, start: LocalTime, end: LocalTime) {
+        draft = ScheduleDraft(date = date, start = start, end = end)
+    }
+
     /** 문장을 일정 후보로 정리한다. 저장은 사용자가 확인한 뒤에 한다. */
     fun parse(text: String) = launch(onStart = { parsing = true }, onEnd = { parsing = false }) {
         draft = ScheduleDraft.from(api.parseSchedule(ParseRequest(text.trim())))

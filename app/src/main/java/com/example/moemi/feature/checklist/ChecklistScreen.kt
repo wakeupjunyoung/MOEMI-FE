@@ -177,12 +177,10 @@ fun ChecklistScreen(state: ChecklistState, onBack: () -> Unit, modifier: Modifie
             }
         }
 
-        // 직접 추가한 항목
-        SectionTitle("직접 추가한 항목", "${custom.size}개")
-        AppCard(Modifier.padding(horizontal = 16.dp)) {
-            if (custom.isEmpty()) {
-                EmptyText("직접 추가한 항목이 없어요")
-            } else {
+        // 직접 추가한 항목. 없으면 카드 없이 추가 버튼만 보인다.
+        if (custom.isNotEmpty()) {
+            SectionTitle("직접 추가한 항목", "${custom.size}개")
+            AppCard(Modifier.padding(horizontal = 16.dp)) {
                 custom.forEachIndexed { i, row ->
                     if (i > 0) HorizontalLine(Modifier.padding(start = 50.dp, end = 16.dp))
                     ChecklistRow(row, editing, onToggle, onRename, onDelete)
@@ -197,7 +195,7 @@ fun ChecklistScreen(state: ChecklistState, onBack: () -> Unit, modifier: Modifie
                 val target = scope
                 dialog = NameDialog("준비물 추가", "") { state.add(target, it) }
             },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (custom.isEmpty()) 20.dp else 14.dp)
         )
     }
 

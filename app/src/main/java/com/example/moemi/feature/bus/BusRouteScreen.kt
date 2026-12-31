@@ -183,7 +183,7 @@ fun BusRouteScreen(state: BusState, route: RouteRef, modifier: Modifier = Modifi
                         when {
                             buses == null -> null
                             buses.status == RealtimeStatus.AVAILABLE ->
-                                "운행 중 ${buses.buses.size}대" + (clockOf(buses.fetchedAt)?.let { " · $it 조회" } ?: "")
+                                "운행 중 ${buses.buses.size}대"
                             buses.status == RealtimeStatus.NO_BUS -> "지금 운행 중인 버스가 없어요"
                             else -> "버스 위치를 불러올 수 없어요"
                         }

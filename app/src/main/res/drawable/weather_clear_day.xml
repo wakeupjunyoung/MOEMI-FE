@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 날씨 카드 그림 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="100dp" android:height="100dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <path android:pathData="M4.4,50 a45.6,45.6 0 1,0 91.2,0 a45.6,45.6 0 1,0 -91.2,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="50" android:centerY="50" android:gradientRadius="45.6">
+                <item android:offset="0.00" android:color="#80FFF6D5"/>
+                <item android:offset="0.50" android:color="#40FFF1C0"/>
+                <item android:offset="1.00" android:color="#00FFF1C0"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M26,50 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="41.6" android:centerY="41.6" android:gradientRadius="38.4">
+                <item android:offset="0.00" android:color="#FFFFE58A"/>
+                <item android:offset="0.50" android:color="#FFFFC233"/>
+                <item android:offset="1.00" android:color="#FFFFA51F"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

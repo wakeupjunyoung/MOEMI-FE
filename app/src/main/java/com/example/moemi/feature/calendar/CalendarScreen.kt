@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -71,20 +72,14 @@ import com.example.moemi.ui.theme.TextTertiary
 import com.example.moemi.ui.theme.Track
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 
 enum class CalendarView(val label: String) { MONTH("월"), WEEK("주"), DAY("일") }
 
 private val weekdayNames = listOf("일", "월", "화", "수", "목", "금", "토")
-private val hourMinute = DateTimeFormatter.ofPattern("HH:mm")
 
 /** 월=1 … 일=7 을 "월"…"일"로 */
 private fun LocalDate.koreanDayOfWeek() = weekdayNames[dayOfWeek.value % 7]
 
-/** 오늘이면 "HH:mm", 다른 날이면 "M/d HH:mm" */
-private fun LocalDateTime.shortText(today: LocalDate) =
-    if (toLocalDate() == today) format(hourMinute) else "$monthValue/$dayOfMonth ${format(hourMinute)}"
 
 /** 기능 1 — 생활수치 캘린더 */
 @Composable
@@ -170,22 +165,20 @@ fun CalendarScreen(region: Region, onRegionChange: (Region) -> Unit, modifier: M
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val fetchedAt = calendar?.fetchedAt
-            val updated = when {
-                fetchedAt != null -> "마지막 갱신 " + (if (fetchedAt.toLocalDate() == today) "오늘 " else "") + fetchedAt.shortText(today)
-                failure != null -> "조회 실패"
-                else -> "불러오는 중…"
-            }
-            val warning = when {
-                fetchedAt != null && error != null -> "새로고침 실패"
+            val status = when {
+                calendar != null && error != null -> "새로고침 실패"
                 calendar?.status == LifeIndexStatus.STALE -> "최신 데이터 아님"
+                failure != null -> "조회 실패"
+                calendar == null -> "불러오는 중…"
                 else -> null
             }
-            Text(
-                listOfNotNull(updated, warning).joinToString(" · "),
-                fontSize = 12.sp,
-                color = if (warning != null || failure != null) CautionFg else TextSecondary
-            )
+            if (status != null) {
+                Text(
+                    status,
+                    fontSize = 12.sp,
+                    color = if (calendar == null && failure == null) TextSecondary else CautionFg
+                )
+            }
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier.clip(RoundedCornerShape(8.dp)).clickable { refresh() }.padding(4.dp),
@@ -248,7 +241,6 @@ fun CalendarScreen(region: Region, onRegionChange: (Region) -> Unit, modifier: M
             day = data[selected],
             availability = LifeIndexRepository.availability(selected, today, calendar),
             failure = failure,
-            source = calendar?.source ?: "기상청 생활기상지수 조회서비스",
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)
         )
     }
@@ -372,14 +364,12 @@ private fun WeekRow(
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         repeat(7) { i ->
             val date = start.plusDays(i.toLong())
-            if (date.monthValue == month) {
-                val availability = LifeIndexRepository.availability(date, today, calendar)
-                DayCell(date, date == today, date == selected, calendar?.days?.get(date), availability) {
-                    onSelect(date)
-                }
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
+            val availability = LifeIndexRepository.availability(date, today, calendar)
+            // 앞뒤 달의 날짜도 연하게 보여 주고, 누르면 그 달로 넘어간다.
+            DayCell(
+                date, date == today, date == selected, calendar?.days?.get(date), availability,
+                otherMonth = date.monthValue != month,
+            ) { onSelect(date) }
         }
     }
 }
@@ -391,6 +381,7 @@ private fun RowScope.DayCell(
     isSelected: Boolean,
     day: DailyLifeIndex?,
     availability: DayAvailability,
+    otherMonth: Boolean = false,
     onClick: () -> Unit,
 ) {
     val numberColor = when {
@@ -405,6 +396,7 @@ private fun RowScope.DayCell(
         Modifier
             .weight(1f)
             .height(58.dp)
+            .alpha(if (otherMonth && !isToday) 0.35f else 1f)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(top = 4.dp),
@@ -456,7 +448,7 @@ private fun Legend() {
                 Text(level.label, fontSize = 11.sp, color = TextSecondary)
             }
         }
-        Text("–  데이터 없음 (API 제공 범위 밖)", fontSize = 11.sp, color = TextTertiary)
+        Text("–  데이터 없음", fontSize = 11.sp, color = TextTertiary)
     }
 }
 
@@ -467,7 +459,6 @@ private fun DetailCard(
     day: DailyLifeIndex?,
     availability: DayAvailability,
     failure: String?,
-    source: String,
     modifier: Modifier = Modifier,
 ) {
     AppCard(modifier) {
@@ -484,10 +475,6 @@ private fun DetailCard(
                 Spacer(Modifier.width(8.dp))
                 StatusBadge("오늘", PrimarySoft, Primary)
             }
-            Spacer(Modifier.weight(1f))
-            if (day != null) {
-                Text("${day.issuedAt.shortText(today)} 발표 기준", fontSize = 11.sp, color = TextTertiary)
-            }
         }
 
         if (day != null) {
@@ -500,7 +487,7 @@ private fun DetailCard(
                 availability == DayAvailability.PAST -> "지난 날짜의 생활수치는 제공되지 않아요"
                 failure != null -> "$failure\n새로고침을 눌러 다시 시도해 주세요"
                 availability == DayAvailability.AVAILABLE -> "불러오는 중…"
-                else -> "데이터 없음 · 기상청은 오늘부터 ${LifeIndexRepository.FORECAST_DAYS}일까지만 예보를 제공해요"
+                else -> "아직 예보가 없는 날짜예요"
             }
             Text(
                 message,
@@ -510,13 +497,7 @@ private fun DetailCard(
                 color = TextTertiary
             )
         }
-
-        Text(
-            "출처: $source",
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
-            fontSize = 11.sp,
-            color = TextTertiary
-        )
+        Spacer(Modifier.height(10.dp))
     }
 }
 

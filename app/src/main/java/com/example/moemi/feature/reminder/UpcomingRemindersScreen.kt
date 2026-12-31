@@ -52,6 +52,8 @@ import com.example.moemi.reminder.ReminderScheduler
 import com.example.moemi.reminder.ReminderSync
 import com.example.moemi.reminder.UpcomingReminder
 import com.example.moemi.ui.components.AppCard
+import com.example.moemi.ui.components.AppIcons
+import com.example.moemi.ui.components.ClickableIcon
 import com.example.moemi.ui.theme.Background
 import com.example.moemi.ui.theme.CautionBg
 import com.example.moemi.ui.theme.CautionFg
@@ -72,7 +74,7 @@ private val SYNCED_TIME = DateTimeFormatter.ofPattern("M/d HH:mm", Locale.KOREAN
  * 알림 권한이 꺼져 있어도 여기서 예정 알림을 확인할 수 있고, 권한 설정으로 바로 갈 수 있다.
  */
 @Composable
-fun UpcomingRemindersScreen() {
+fun UpcomingRemindersScreen(onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by ReminderSync.state.collectAsState()
@@ -106,7 +108,10 @@ fun UpcomingRemindersScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("예정 알림", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                onBack?.let { ClickableIcon(AppIcons.Back, TextPrimary, onClick = it, contentDescription = "뒤로") }
+                Text("예정 알림", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            }
             Spacer(Modifier.height(4.dp))
             val synced = state.syncedAt?.format(SYNCED_TIME)?.let { "$it 기준" } ?: "아직 받아 온 알림이 없어요"
             Text(

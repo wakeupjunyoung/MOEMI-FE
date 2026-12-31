@@ -142,7 +142,7 @@ private fun BusHomeScreen(state: BusState, modifier: Modifier = Modifier) {
             Text(
                 when {
                     state.refreshing && state.refreshedAt == null -> "불러오는 중…"
-                    state.refreshedAt != null -> "${state.refreshedAt!!.format(ClockFormat)} 조회 · 30초마다 갱신"
+                    state.refreshedAt != null -> "30초마다 갱신"
                     else -> ""
                 },
                 fontSize = 11.sp,
@@ -371,9 +371,6 @@ private fun FavoriteCard(
                 }
             } else {
                 realtime.arrivals.take(MAX_ARRIVALS).forEach { ArrivalRow(it) }
-            }
-            clockOf(realtime.fetchedAt)?.let {
-                Text("$it 조회", fontSize = 11.sp, color = TextTertiary, modifier = Modifier.padding(bottom = 2.dp))
             }
         }
     }
