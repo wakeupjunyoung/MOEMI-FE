@@ -110,7 +110,7 @@ fun BusStopScreen(state: BusState, stop: StopRef, modifier: Modifier = Modifier)
         state.error?.let { Text(it, fontSize = 13.sp, color = CautionFg, modifier = Modifier.padding(start = 20.dp, top = 4.dp)) }
 
         Column(Modifier.padding(horizontal = 16.dp)) {
-            SectionTitle("도착 정보", clockOf(arrivals?.fetchedAt)?.let { "$it 조회 · 30초마다 갱신" })
+            SectionTitle("도착 정보", arrivals?.let { "30초마다 갱신" })
             AppCard {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     val current = arrivals
