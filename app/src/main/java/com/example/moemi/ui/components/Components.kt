@@ -48,13 +48,13 @@ import com.example.moemi.ui.theme.TextTertiary
 fun StatusBadge(text: String, background: Color, foreground: Color, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .height(22.dp)
+            .heightIn(min = 22.dp)
             .clip(RoundedCornerShape(11.dp))
             .background(background)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = foreground)
+        Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = foreground, maxLines = 1, softWrap = false)
     }
 }
 
